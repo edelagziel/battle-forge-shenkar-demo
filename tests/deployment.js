@@ -53,9 +53,9 @@ async function knight(p){
   await a.screenshot({path:'output/playwright/deployed-campaign.png'});
   check('single-player campaign advances, deploys and crafts');
   await a.reload();await a.waitForFunction(()=>!G);
-  for(const size of [1,2]){
+  for(const mode of ['classic','competitive'])for(const size of [1,2]){
    const active=pages.slice(0,size*2);
-   await click(a,'mode Multiplayer');await click(a,'mpFormat '+size);await click(a,'mpMode competitive');
+   await click(a,'mode Multiplayer');await click(a,'mpFormat '+size);await click(a,'mpMode '+mode);
    await click(a,'mpCreate');await a.waitForFunction(()=>MP.room?.phase==='lobby');
    const invite=await a.evaluate(()=>MP.seat.invite);
    assert.equal(new URL(invite).origin,new URL(url).origin);
@@ -72,16 +72,16 @@ async function knight(p){
    for(const p of active){
     const layout=await p.evaluate(()=>({width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth+2,cell:document.querySelector('.cell').getBoundingClientRect().width}));
     assert.equal(layout.overflow,false);assert(layout.cell>=40);
-    check(`${size}v${size} layout`,layout);
+    check(`${size}v${size} ${mode} layout`,layout);
    }
-   await a.screenshot({path:`output/playwright/deployed-${size}v${size}.png`});
+   await a.screenshot({path:`output/playwright/deployed-${size}v${size}-${mode}.png`});
    await click(a,'pause');await click(a,'mpSurrender');await click(a,'mpConfirm');
    if(size===2){ // Seat order is host, then join order.
     await click(active[1],'pause');await click(active[1],'mpSurrender');await click(active[1],'mpConfirm');
    }
    await Promise.all(active.map(p=>p.waitForFunction(()=>panel==='mpResults')));
    await Promise.all(active.map(p=>click(p,'mpLeave')));
-   check(`${size}v${size} public room, invitations, live combat, crafting, reload/reconnect and results`);
+   check(`${size}v${size} ${mode} public room, invitations, live combat, crafting, reload/reconnect and results`);
   }
   for(const path of ['/healthz','/shared.js','/online.js','/audio.js','/presentation.js','/assets/audio/forge.js','/assets/characters/company.js','/assets/environments/kingdoms.js','/assets/effects/magic.js']){
    const r=await a.request.get(url+path);assert.equal(r.status(),200,path);
