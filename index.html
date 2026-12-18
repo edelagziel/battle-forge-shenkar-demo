@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battle Forge · Multiplayer</title>
+<style>
+/* VOICE: friendly mobile game prototype, plain shapes, easy to read
+   IDEA: the team's own Home screen (Clash Royale style) and a Stick War lane
+   PICTURE: the battlefield: sky, grass, dirt path, blue and red castles
+   COLOUR and TYPE: blue = you, red = enemy, gold coins, flat material colours; system font
+   LAYOUT: one portrait phone column, max 440px; tab bar at the bottom of the menu */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f7,#11151b);--card:light-dark(#fff,#1d232c);--ink:light-dark(#141a22,#e9edf3);--mute:light-dark(#5a6473,#9ba5b3);--line:light-dark(#d4dbe5,#303845);--blue:#2563eb;--red:#dc2626;--gold:#f5b700;--hero:#2563eb;--spell:#9333ea}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:6px 10px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.av-panel{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:14px;font-size:13px;font-weight:700}
+.av-panel label{display:flex;align-items:center;gap:6px;min-height:34px}
+.av-panel input[type=range]{flex:1;min-width:48px;width:35%;margin-left:auto;accent-color:#3164cd;min-height:32px}
+.av-panel select{margin-left:auto;font:inherit;min-height:35px;border-radius:9px;padding:3px 9px}
+.av-panel output{min-width:24px;text-align:right}
+.av-panel div{display:flex;flex-wrap:wrap;gap:0 9px}
+.av-panel input[type=checkbox]{width:19px;height:19px;accent-color:#3164cd}
+body:not(.av-still) .slot.enhanced{box-shadow:inset 0 0 12px #b875ff99}
+@keyframes avReveal{from{opacity:.3;transform:translateY(10px)}}
+body:not(.av-still) :is(.results,.mpResults) .box{animation:avReveal .32s ease-out}
+</style>
+</head>
+<body>
+<style>
+/* The whole game is drawn at a phone design size and scaled to fill the window exactly (see fit() in the script).
+   On a computer it sits inside a phone frame as tall as the window; on a real phone it fills the screen. */
+#app{position:fixed;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;overflow:hidden}
+.screen{display:none;flex:1;min-height:0;flex-direction:column}
+.mbody>*{width:100%;max-width:560px;margin-inline:auto}
+#bezel{position:fixed;display:none;background:#0f172a;box-shadow:0 18px 50px rgba(15,23,42,.35),inset 0 0 0 2px #334155}
+body.framed{background:linear-gradient(160deg,#e0e7ff,#f1f5f9 55%,#dbeafe)}
+body.framed #app{border-radius:38px;background:var(--bg)}
+.cam{display:none;position:absolute;top:9px;left:50%;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:#0f172a;z-index:20;pointer-events:none}
+body.framed .cam{display:block}body.framed .mtop{padding-top:30px}body.framed #s-battle{padding:30px 8px 18px}body.framed .tabbar{padding-bottom:16px}.screen.on{display:flex}
+.coin{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--gold);border:2px solid #b98700;vertical-align:-2px;margin-right:4px}
+.coin.s{width:10px;height:10px;border-width:1.5px;margin-right:2px}
+#s-menu{background:linear-gradient(#1d4ed8,#1e3a8a);color:#fff}
+.mtop{display:flex;justify-content:space-between;align-items:center;padding:12px 14px}
+.pill{background:rgba(0,0,0,.25);border-radius:99px;padding:6px 12px;font-weight:700}
+.mtop button{background:rgba(0,0,0,.25);border:0;color:#fff;min-height:36px}
+.mbody{flex:1;display:flex;flex-direction:column;padding:4px 14px 14px;gap:12px;overflow:auto}
+.mbody h2{margin:4px auto 0;font-size:22px}.sub{opacity:.85;font-size:13px}
+.arena{background:#7cc46b;border-radius:16px;position:relative;aspect-ratio:16/9;overflow:hidden;border:3px solid rgba(255,255,255,.35)}
+.arena .sky{position:absolute;inset:0 0 62% 0;background:#bfe3ff}.arena .path{position:absolute;left:0;right:0;top:58%;height:18%;background:#c9a26b}
+.arena .castle{position:absolute;bottom:20%;width:16%;height:46%;border-radius:4px}.arena .me{left:4%;background:var(--blue)}.arena .foe{right:4%;background:var(--red)}
+.battle-btn{background:#f59e0b;border:0;border-bottom:5px solid #b45309;color:#fff;font-size:26px;font-weight:800;min-height:64px;border-radius:16px;text-shadow:0 2px 0 #92400e}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.mute{color:var(--mute);font-size:13px}.tag{font-size:12px;padding:1px 8px;border-radius:99px;color:#fff}.tag.hero{background:var(--hero)}.tag.spell{background:var(--spell)}
+.mini{display:grid;grid-template-columns:repeat(3,14px);gap:2px;flex:none}.mini i{width:14px;height:14px;border-radius:3px;background:light-dark(#e5e9ef,#2a313b)}
+.tabbar{display:grid;grid-template-columns:repeat(3,1fr);background:#172554;padding:6px;gap:4px}
+.tabbar button{background:transparent;border:0;color:#bfdbfe;font-size:13px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabbar button.on{background:#2563eb;color:#fff}.tabbar b{font-size:18px;line-height:1}
+.note{background:rgba(0,0,0,.2);border-radius:12px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+</style>
+<div id="bezel"></div>
+<div id="app"><div class="cam"></div>
+<section class="screen on" id="s-menu">
+  <div class="mtop"><span class="pill"><span class="coin"></span><span id="m-cash">0</span> Cash</span><button data-act="settings">⚙ Settings</button></div>
+  <div class="mbody" id="m-body"></div>
+  <nav class="tabbar" id="tabs"></nav>
+</section>
+<style>
+#s-battle{padding:8px;gap:7px;justify-content:space-between}
+.btop{display:flex;gap:6px;align-items:center}.btop .grow{flex:1;font-weight:700;font-size:14px}.btop button{min-height:36px;padding:4px 10px;font-size:13px}
+.field{flex:0 1 auto;aspect-ratio:400/260;min-height:170px;display:flex;align-items:center;justify-content:center}
+.field canvas{display:block;border-radius:14px}
+.lbl{font-size:12px;color:var(--mute);display:flex;justify-content:space-between}
+.stand{display:grid;gap:6px}
+.gold{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;flex-direction:column;justify-content:center}
+.gold b{font-size:22px;line-height:1.1}.gold small{color:var(--mute);font-size:12px;font-weight:600}
+.incbtn{margin-top:4px;min-height:34px;padding:2px 6px;font-size:12px;font-weight:700;border:2px solid var(--gold);line-height:1.15}
+.hand{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.slot{min-height:96px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.1;font-size:12px;border:2px solid var(--line)}
+.slot b{font-size:13px}.slot .mini{grid-template-columns:repeat(3,11px);gap:1px}.slot .mini i{width:11px;height:11px}
+.slot.hero{border-color:var(--hero)}.slot.spell{border-color:var(--spell)}
+.slot.empty{border-style:dashed;color:var(--mute)}
+.forge{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start}
+.table{display:grid;grid-template-columns:repeat(3,46px);gap:4px;padding:6px;background:#8b5e34;border-radius:12px}
+.cell{width:46px;height:46px;min-height:0;padding:0;border:2px solid transparent;border-radius:6px;background:#c9a26b}
+.cell.ghost{border-style:dashed}.cell.bad{border:3px solid #dc2626}
+.tcol{display:flex;flex-direction:column;gap:6px}
+.palette{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mat{touch-action:none;user-select:none;-webkit-user-select:none;min-height:54px;border-radius:10px;border:0;color:#fff;font-weight:800;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:grab}
+.mat.sel{outline:3px solid var(--ink);outline-offset:2px}
+.drag{position:fixed;width:46px;height:46px;border-radius:8px;pointer-events:none;z-index:9;box-shadow:0 6px 14px rgba(0,0,0,.35);transform:scale(var(--s,1)) translate(-50%,-60%);transform-origin:0 0}
+.side{display:flex;flex-direction:column;gap:6px}
+.info{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;min-height:58px}
+.launch{background:#f59e0b;border:0;border-bottom:4px solid #b45309;color:#fff;font-weight:800;font-size:17px;min-height:50px}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}.over.on{display:flex}
+.over .box{background:var(--card);border-radius:18px;padding:20px;width:min(380px,100%);display:flex;flex-direction:column;gap:10px}
+.over h2{margin:0;font-size:26px;text-align:center}.over ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}
+.big{font-size:18px;font-weight:700;min-height:52px}.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+
+
+button{touch-action:manipulation;font-weight:650;transition:filter .1s}
+button:active:enabled{filter:brightness(.88)}
+button:disabled{opacity:.55}
+.mbody>*{flex-shrink:0}
+.mbody{scrollbar-width:thin;overscroll-behavior:contain}
+.mbody h2{font-size:26px;letter-spacing:-.8px;margin:0}
+.tabbar{grid-template-columns:repeat(5,1fr);gap:2px}
+.tabbar button{padding:4px 0;font-size:12px;min-height:57px;gap:5px}
+.tabbar svg{width:22px;height:22px}
+.mtop .pill .coin{background:#34d399;border-color:#047857}
+.mtop .pill{font-variant-numeric:tabular-nums}
+.flex,.between,.actions{display:flex;align-items:center;gap:7px}
+.between{justify-content:space-between}
+.actions>*{flex:1}
+.stack,.tile{display:flex;flex-direction:column;gap:8px}
+.tile{background:var(--card);color:var(--ink);border-radius:14px;padding:12px}
+.item>div:first-child{flex:1}
+.item button{flex:none}
+.item .mute,.tile .mute{font-size:13px}
+.item button,.tile button{font-size:14px}
+.mbody .sub{opacity:.94}
+.heading{font-size:12px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase}
+.arena{aspect-ratio:372/180;background:#81c969}
+.arena svg{width:100%;height:100%;display:block}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.steps button{background:#17255470;border:1px solid #ffffff55;color:white;padding:4px;font-weight:800;line-height:1}
+.steps button.active{background:#fff;color:#1e40af;border-color:#fff}
+.steps small{display:block;font-size:10px;margin-top:5px}
+.steps button:disabled{opacity:.65}
+.battle-btn{letter-spacing:.8px;background:#ffb523;color:#482306;text-shadow:none}
+.soft{background:#ffffff1f;border-color:#ffffff38;color:white}
+.hold{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.hold>div{background:#fff;color:#172554;font-size:12px;font-weight:700;text-align:center;border-radius:10px;padding:4px 0;border-bottom:4px solid var(--blue)}
+.hold .none{border:2px dashed #ffffff66;background:transparent;color:#bfdbfe;display:grid;place-items:center}
+.hold .trap{border-color:#07845d}.hold .spell{border-color:var(--spell)}
+.tag.trap{background:#047857}
+.glyph{display:block;font: bold 26px/1.15 "Segoe UI Symbol",system-ui;color:var(--blue)}
+.trap .glyph{color:#059669}.spell .glyph{color:#a855f7}
+.titleicon{flex:none;width:40px;height:42px;border-radius:10px;background:var(--bg);display:grid;place-items:center}
+.titleicon .glyph{font-size:24px}
+.skill{border-left:5px solid #94a3b8;gap:5px}
+.skill.ready{border-color:#10b981}.skill.max{border-color:#eab308}.skill.open{border-color:#3b82f6}
+.good{color:light-dark(#06724a,#6ee7b7)}.need{color:light-dark(#9a4805,#fcd34d)}
+select{font:inherit;font-weight:700;border-radius:10px;padding:10px;background:var(--card);color:var(--ink);border:0}
+.treebar{position:sticky;top:0;background:#1e40af;padding:7px;border-radius:12px;z-index:1}
+.treebar select{flex:1}
+.req{font-size:12px;font-weight:650}
+.skill h3{margin:0;font-size:16px}
+.tick{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
+.tick i{display:block;background:#16a34a;height:100%}
+.over{position:absolute;z-index:10;padding:14px;background:#07153599}
+.over .box{max-height:92%;overflow:auto;overscroll-behavior:contain;box-shadow:0 12px 40px #0f172a33}
+.box>*{flex-shrink:0}
+.box h2{font-size:23px;text-align:left}
+.box .tile,.box .item{background:var(--bg)}
+.box .item button{padding-inline:8px}
+.box p{margin:0}
+.box summary{cursor:pointer;font-weight:700;padding:6px 0}
+.danger{color:light-dark(#b91c1c,#fca5a5)}
+#toast{position:absolute;display:none;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;bottom:12%;padding:10px 15px;border-radius:12px;background:#0f172a;color:white;font-size:14px;font-weight:700;z-index:22;pointer-events:none;text-align:center}
+#s-battle{gap:7px}
+.field{aspect-ratio:auto;flex:1;min-height:115px}
+.field canvas{max-height:100%;max-width:100%}
+.btop .grow{font-size:13px}
+.btop button{min-height:38px}
+.gold{flex-direction:row;justify-content:space-between;align-items:center;padding:4px 8px}
+.gold b{font-size:19px}
+.incbtn{margin:0;min-height:38px;padding:5px 10px;font-size:13px}
+.slot{min-height:76px;font-size:11px;gap:2px}
+.slot b{font-size:13px}
+.slot.trap{border-color:#059669}
+.slot.enhanced{box-shadow:0 0 0 3px #c084fc inset;background:light-dark(#f5edff,#302244)}
+.slot .glyph{font-size:24px}
+@keyframes pop{from{transform:rotate(-12deg) scale(.4)}60%{transform:rotate(6deg) scale(1.1)}}
+.prize{font-size:44px;animation:pop .42s ease-out;text-align:center}
+.forge{align-items:stretch;grid-template-columns:auto 1fr}
+.table{touch-action:none;align-self:center}
+.cell{touch-action:none;color:white;font-size:18px;font-weight:850;text-shadow:0 1px 3px #0007}
+.cell.ghost{color:#432b17;text-shadow:none}
+.palette{grid-template-columns:repeat(4,1fr)}
+.mat{padding:4px 1px;min-height:61px;font-size:13px;line-height:1.3;touch-action:none}
+.mat small{font-weight:600;font-size:12px}
+.mat b{font-size:14px}
+.drag{display:grid;place-items:center;color:white;font-weight:800}
+.info{flex:1;padding:6px 8px;font-size:13px;line-height:1.3;display:flex;flex-direction:column;justify-content:center}
+.side button{min-height:38px;padding:4px;font-size:13px}
+.side .launch{min-height:50px;font-size:16px;color:#462400;background:#ffb523}
+.side .launch:disabled{background:var(--line);border-color:var(--mute);color:var(--ink)}
+.recent{display:flex;gap:5px;align-items:center;overflow-x:auto;min-height:39px}
+.recent button{font-size:12px;min-height:38px;flex:1;padding:4px;white-space:nowrap}
+.recent .mute{font-size:12px}
+.lbl{align-items:center;line-height:1.3;min-height:16px}
+.mini i{font:800 10px/14px system-ui;color:white;text-align:center;font-style:normal}
+#sheet[hidden],[hidden]{display:none!important}
+#sheet.book{align-items:flex-end;padding-bottom:12px;background:linear-gradient(transparent 26%,#0f172a80 35%)}
+#sheet.book .box{max-height:63%;padding:12px}
+.book .between:first-child{position:sticky;top:-12px;background:var(--card);z-index:1;padding:5px 0}
+#b-table,#b-palette,.mat,.cell{-webkit-touch-callout:none;user-select:none}
+@media(max-width:370px){.mbody{padding-inline:10px}}
+
+.branch{position:relative;border-radius:14px;background:#0f255680}
+.branch svg{position:absolute;inset:0;width:100%;height:100%}
+.branch button{position:absolute;transform:translate(-50%,-50%);font-size:11px;width:30%;min-height:32px;line-height:1.05;padding:3px;border:1px solid #fff7;color:white;background:#874c1c;border-radius:9px}
+.branch button.can{background:#047857}.branch button.learned{background:#2563eb}
+.branch button.closed{background:#475569}.branch button.master{background:#fbbf24;color:#422006}
+.tile.chosen{box-shadow:0 0 0 3px #fbbf24}
+button{-webkit-tap-highlight-color:transparent}
+
+/* V2. Three columns keep the drag rail close to all nine targets. */
+#s-battle{gap:6px}
+.field{min-height:130px}
+.btop button{min-height:35px}
+.gold{padding:3px 9px}
+.slot{min-height:68px;line-height:1.08;gap:2px;padding:3px}
+.slot .glyph{font-size:25px}
+.slot .type{font-size:11px;font-weight:650;color:var(--mute)}
+.slot.enhanced .type{color:light-dark(#6b21a8,#d8b4fe)}
+.toolrow{display:flex;align-items:center;gap:5px}
+.toolrow button{font-size:13px;min-height:41px;padding:3px 8px}
+.recent{flex:1;justify-content:center;gap:4px;min-height:41px;overflow:hidden}
+.recent button{min-height:40px;padding:2px;font-size:11px;line-height:1.1}
+.recent button.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.recent .glyph{font-size:16px}
+.recent .mute{font-size:12px;text-align:center}
+.forge{--edge:194px;grid-template-columns:18% var(--edge) 1fr;gap:7px;align-items:stretch}
+.table{width:var(--edge);height:var(--edge);grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:5px;gap:4px}
+.cell{width:auto;height:auto;display:grid;place-items:center;border-radius:8px;position:relative}
+.cell.ghost{opacity:.88}
+.cell.hot{outline:3px solid #fef9c3;outline-offset:-2px;z-index:2}
+.table.valid{box-shadow:0 0 0 3px #10b981}
+.palette{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);gap:4px}
+.mat{min-height:0;padding:1px 0;line-height:1.1;gap:1px}
+.symbol{width:24px;height:24px;display:block;pointer-events:none}
+.cell .symbol{width:34px;height:34px}
+.cell.ghost .symbol{opacity:1}
+.drag{opacity:.88;transform:translate(-50%,-95%) scale(var(--s,1));transform-origin:50% 100%}
+.info{background:var(--card);text-align:center;padding:5px;gap:5px;align-items:center;justify-content:center;line-height:1.2;font-size:13px}
+.info .glyph{font-size:27px}
+.info .mute{font-size:12px}
+.info .price{font-size:15px;font-variant-numeric:tabular-nums}
+.info .boost{color:light-dark(#6b21a8,#d8b4fe);font-weight:750;font-size:12px}
+.side{height:var(--edge)}
+.side .launch{min-height:59px;line-height:1.18;font-size:18px}
+.side .launch:disabled{opacity:.9}
+.side .launch small{display:block;font-size:12px}
+.info.ready{border-color:#16a34a}
+#sheet.book{background:linear-gradient(transparent 38%,#0f172a85 46%)}
+#sheet.book .box{max-height:57%}
+#b-hand{height:68px}
+#b-hand .slot{height:68px;overflow:hidden;position:relative}
+#b-hand .slot.cooling:disabled{opacity:1;cursor:default}
+#b-armed{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+#b-hand .slot .cooldown-mask{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;isolation:isolate;color:white;font-size:21px;font-weight:850;text-shadow:0 1px 3px #000;line-height:1}
+#b-hand .slot .cooldown-mask[hidden]{display:none!important}
+#b-hand .slot .cooldown-mask::before{content:"";position:absolute;inset:0 0 auto;height:var(--cooldown-fill,100%);background:#101827c7;z-index:-1}
+#b-hand .slot .cooldown-mask span{background:#101827df;border-radius:7px;padding:4px 6px;font-variant-numeric:tabular-nums}
+#b-recent button{white-space:normal;overflow-wrap:anywhere}
+#b-recent:has(button) .mute{font-size:11px}
+
+@media(max-aspect-ratio:3/4) and (min-aspect-ratio:1/2){
+ .forge{--edge:198px}
+}
+/* V3. Keep the rail, grid and hand fixed while the action changes. */
+/* Keep hit rectangles stable: fill the rail, avoid transformed/clipped targets. */
+#b-recent{touch-action:none;user-select:none;position:relative;isolation:isolate;overflow:visible;align-items:stretch;height:41px;min-height:41px}
+#b-recent .quick{touch-action:none;user-select:none;flex:1 1 0;min-width:0;max-width:none;min-height:41px;height:41px;line-height:1.15;font-weight:700;border-color:#10b981}
+#b-recent .quick *{pointer-events:none}
+#b-recent:has(> .mute),#b-recent:has(> .off){align-items:center}
+#b-recent .quick:disabled{opacity:1;background:var(--line);border-color:transparent;color:var(--mute)}
+.quick:disabled .glyph{color:inherit}
+#toast.quick-note{top:54px;bottom:auto}
+.qtop,.charge,.craft-title{display:flex;align-items:center;justify-content:center;gap:5px}
+.qtop{margin-bottom:1px}
+.charge{border-radius:12px;background:#047857;color:white;gap:2px;padding:1px 5px;font-size:11px;font-weight:800}
+.charge svg{height:11px;width:9px}
+.quick:disabled .charge{background:#556070}
+.quick.on{border-color:var(--blue);background:light-dark(#e0efff,#203055)}
+.side .launch.matched{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:101px;line-height:1.12;font-size:15px}
+.craft-title{font-size:15px}
+.craft-title .glyph{color:inherit;font-size:21px}
+.launch .power{color:light-dark(#6426a1,#e9d5ff);font-size:12px}
+.launch:enabled .power{color:#54217d}
+.launch .total{font-size:16px;font-variant-numeric:tabular-nums}
+.side .launch small{font-weight:800;color:light-dark(#85420b,#fcd34d)}
+.info.ready{gap:3px;line-height:1.15;padding:3px}
+.info.ready .mute{font-size:11px}
+.learn .mini{grid-template-columns:repeat(3,23px);gap:3px}
+.learn .mini i{width:23px;height:23px;font-size:13px;line-height:23px}
+#b-hand .long-name b{font-size:11px;line-height:1.02}
+#b-hand .long-name{gap:1px}
+#b-hand .long-name .glyph{font-size:21px}
+#b-hand .long-name .type{font-size:10px}
+.launch.long-name.matched{gap:1px}
+.launch.long-name.matched .craft-title{font-size:14px}
+#b-recent .long-name{font-size:10px;line-height:1;min-height:41px;height:41px}
+#b-recent .long-name .qtop{height:16px}
+.launch.long-name b{font-size:13px;line-height:1.05}
+.hold>div{min-width:0;overflow-wrap:anywhere}
+
+.kits,.perkMap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kits button,.swatch{display:flex;align-items:center;justify-content:center;color:white;gap:2px;font-size:12px;padding:2px;border:0;border-radius:10px}
+.kits button{flex-direction:column;font-weight:750;min-height:49px}
+.kits button.soft{border:1px dashed #ffffff80}
+.swatch{width:40px;height:40px}
+.kitBox{background:#173a97;padding:9px;display:grid;gap:6px;border-radius:14px;position:sticky;top:0;z-index:1}
+.kitBox button.soft,.mbody .between .soft{min-height:34px;font-size:13px}
+.kitWarning{font-size:12px;background:#fff1c2;color:#78410a;border-radius:8px;padding:6px 9px;font-weight:650}
+.materialTile summary{font-size:13px;font-weight:700;cursor:pointer}
+.perkMap>div{display:flex;flex-direction:column;gap:12px;text-align:center;min-width:0;font-size:13px}
+.perk{background:#fff;color:#16387b;border:2px solid #bcd2ff;position:relative;height:76px;font-size:12px;line-height:1.1;padding:2px}
+.perk span,.perk small{display:block;font-weight:800}
+.perk span{font-size:22px;line-height:1.25}
+.perk small{font-size:10px;margin-top:4px}
+.perk.locked{background:#243d76;color:#bfcdef;border-color:#4061a6}
+.perk.max{background:#ffe289;color:#73380c;border-color:#e7af27}
+.perk.bought{background:#adf6dc;color:#075440;border-color:#34d399}
+.perk[aria-pressed=true]{outline:3px solid #ffbf36;outline-offset:1px}
+.perk.child:before{content:"";position:absolute;bottom:100%;height:16px;width:3px;background:#a9c8ff;left:49%}
+.perkDetail{gap:9px}
+.ledger{width:100%;font-size:13px;border-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
+.ledger th{position:sticky;top:0;background:var(--card)}
+.ledger td,.ledger th{padding:5px 1px;border-bottom:1px solid var(--line)}
+.ledger td:first-child{text-align:left;letter-spacing:2px;font-weight:750}
+.ledger .thin{background:light-dark(#fff5c6,#553905)}
+.mbody .between h2+.actions button{flex:auto;font-size:14px;min-height:40px}
+.materialTile,.tile{scroll-margin-block:12px}
+.materialTile button{scroll-margin-top:225px}
+.mbody button.activeInv{background:#fff;color:#153d8a;min-height:34px;font-size:13px;white-space:nowrap}
+.mbody .between .actions button{flex:auto;white-space:nowrap}
+
+/* Lobby collections */
+.collectionPage{gap:9px}
+.deckArea{display:grid;font-size:14px;padding:10px;background:#0e2b777d;border-radius:14px;gap:8px}
+.presets{display:flex;gap:5px;overflow-x:auto}
+.presets button{white-space:nowrap;min-height:34px;font-size:13px}
+.deckRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.deckRow button{padding:4px 1px;font-size:11px;line-height:1.08;min-height:53px;border-radius:9px}
+.deckRow .glyph{font-size:20px}
+.deckRow button:not(.soft){background:white;color:#142752;border:0;border-bottom:3px solid var(--accent)}
+.deckRow .soft{border-style:dashed}
+.deckArea .presets button{min-height:39px}
+
+.loadoutStrip{display:flex;align-items:center;justify-content:space-between;text-align:left;background:#15378f;border:0;padding:7px 10px;color:white;font-size:14px;gap:8px}
+.deckArea .loadoutStrip{padding:2px 0;background:none}
+.loadoutStrip .flex{gap:4px;margin-left:auto}
+.loadoutStrip .chipMat,.emptyMat{width:29px;height:29px;border-radius:8px;border:1px solid #ffffff50}
+.loadoutStrip .chipMat svg{width:21px;height:21px}
+.emptyMat{display:grid;place-items:center;border-style:dashed}
+.loadoutStrip>span:last-child{padding-left:3px;font-size:13px}
+.viewSwitch{display:flex;gap:3px;padding:3px;border-radius:12px;background:#122f83}
+.viewSwitch button{flex:1;border:0;background:none;color:#d8e8ff;border-radius:9px;min-height:37px;font-size:14px;padding:4px}
+.viewSwitch [aria-pressed=true]{background:white;color:#153d8a;box-shadow:0 1px 3px #00113e60}
+.filterFields{display:grid;gap:9px;font-size:15px;margin-bottom:10px}
+.filterFields .between button{color:light-dark(#154fc4,#b6d3ff);border:0;padding:2px 0;min-height:36px;font-size:14px}
+.filterFields>b{margin-top:6px}
+.matChoices,.choices{display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+.matChoices button,.choices button{display:grid;place-items:center;border:1.5px solid var(--line);font-size:13px;padding:5px 1px;background:var(--bg)}
+.matChoices button{gap:3px;min-height:62px}
+.matChoices .chipMat{width:26px;height:26px}
+.matChoices svg{width:20px;height:20px}
+.filterFields [aria-pressed=true]{color:light-dark(#1643a6,#e4edff);border-color:light-dark(#2563eb,#8ab7ff);background:light-dark(#dceaff,#153872);box-shadow:inset 0 0 0 1px light-dark(#2563eb,#8ab7ff)}
+
+#cardGrid{display:grid;gap:9px;padding-bottom:10px;overflow-anchor:none}
+#cardGrid .noMatches{padding:20px;text-align:center}
+.collectionNav{display:flex;gap:7px;align-items:stretch}
+.collectionNav .viewSwitch{flex:1}
+.filterToggle{display:grid;place-items:center;color:white;background:#122f83;border:1px solid #ffffff40;width:45px;min-height:44px;padding:0}
+.filterToggle.filtered{background:#ffd36a;color:#402707}
+.shelf{scroll-margin-top:8px}
+.shelfHead{display:flex;align-items:center;gap:8px;width:100%;font-size:16px;font-weight:700;background:#10296499;color:#fff;border:1px solid #ffffff40;min-height:51px;padding:9px 12px;text-align:left;line-height:1.2;letter-spacing:-.15px}
+.shelfHead b{font-size:13px;font-weight:680;border-radius:18px;min-width:26px;text-align:center;padding:4px 7px;background:#ffffff26;margin-left:auto;flex:none}
+.shelfHead small{display:block;font-size:12px;font-weight:500;margin-top:3px;color:#dbeafe}
+.sign{font-size:22px;font-weight:500;line-height:1;width:17px;text-align:center;flex:none}
+.shelfItems{display:grid;gap:7px;padding-top:7px}
+.major>.shelfBody>.shelfItems{padding-bottom:4px}
+.major>.shelfHead[aria-expanded=true]{background:#102a72;border-color:#a0bffe}
+.tier>.shelfHead,.category>.shelfHead{min-height:43px;font-size:14px;border-radius:10px;background:#ffffff13;border-color:#ffffff30;padding:6px 11px}
+.tier>.shelfHead{font-size:15px;background:#ffffff1c}
+.category>.shelfHead{font-weight:650}
+.category>.shelfHead:before{content:"";width:9px;height:9px;flex:none;border-radius:50%;background:#8fcaff}
+.category.spell>.shelfHead:before{background:#dfacff}
+.category.trap>.shelfHead:before{background:#6ee7b7}
+.advanced>.shelfHead,.major.advanced>.shelfHead[aria-expanded=true]{border-color:#dbbaff80;background:#3822789c}
+.advanced>.shelfHead b{color:#eedcff;background:#dbc4ff2e}
+.tierNote{font-weight:650;font-size:13px;color:#dfebff;padding-left:4px}
+@media(hover:hover){.shelfHead:hover,.filterToggle:hover{filter:brightness(1.17)}}
+.cardGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;padding:3px 2px 4px}
+.collect,.deckRow button,.recipeRow{--accent:#2563eb;--tone:light-dark(#1650ba,#96bdff)}
+:is(.collect,.deckRow button,.recipeRow).spell{--accent:#9333ea;--tone:light-dark(#8221bc,#d8adff)}
+:is(.collect,.deckRow button,.recipeRow).trap{--accent:#047857;--tone:light-dark(#036a4c,#80e9c5)}
+.collect,.recipeRow{color:var(--ink);background:var(--card);border:0;border-radius:12px;box-shadow:0 2px 0 #0b246b55;scroll-margin-block:10px}
+.collect{display:grid;grid-template-rows:25px 32px minmax(31px,auto) 25px 1fr;align-items:center;overflow:hidden;padding:0}
+.collect.advanced,.recipeRow.advanced{box-shadow:inset 0 -3px 0 #c69afa,0 2px 0 #0b246b55}
+.collect.locked{background:light-dark(#ccd6e6,#111927)}
+.collect.locked .cardArt,.collect.locked .ingredientRow{filter:saturate(.6) brightness(.88)}
+.collect.selected{outline:2px solid #ffc33a}
+.stripe,.ingredientRow,.chipMat,.lockLine,.cardFoot{display:flex;align-items:center;justify-content:center}
+.stripe{height:100%;gap:3px;color:white;background:var(--accent);font-size:11.5px;padding:0 6px}
+.inDeck{margin-left:auto}
+.collect{position:relative;padding-bottom:6px}
+.collect.grouped{grid-template-rows:5px 43px minmax(31px,auto) 25px 1fr}
+.grouped .inDeck{position:absolute;right:4px;top:7px}
+.collect.grouped .cardArt{align-self:end;margin-bottom:2px}
+.collect.grouped.selected .cardArt{justify-self:start;margin-left:13px}
+.collect .cardFoot{padding-bottom:3px}
+.collect.have .cardFoot{padding-top:2px}
+.inDeck{background:#ffe082;color:#513000;padding:1px 4px;border-radius:5px;font-size:11px}
+.cardArt .glyph{color:var(--tone);font-size:29px}
+.collect strong{line-height:1.1;font-size:14px;padding-inline:4px;text-wrap:balance;overflow-wrap:anywhere}
+.ingredientRow,.lockLine{gap:4px}
+.chipMat{width:21px;height:21px;border-radius:6px;color:white;flex:none}
+.chipMat svg{height:16px;width:16px}
+.cardFoot{padding:5px 2px 8px;font-size:12px;line-height:1.25;flex-direction:column;gap:1px}
+.cardFoot b{font-size:13px}
+.padlock{width:13px;height:14px;flex:none;vertical-align:middle}
+.recipeList{display:grid;gap:9px}
+.recipeRow{display:flex;align-items:center;gap:13px;padding:12px;text-align:left;line-height:1.25}
+.recipeRow .studyGrid{grid-template-columns:repeat(3,36px)}
+.recipeRow .studyGrid span{height:36px}
+.recipeRow .studyGrid svg{height:26px;width:26px}
+.studyInfo{display:grid;gap:6px;flex:1;font-size:13px}
+.recipeName,.rowMats{display:flex;gap:5px;align-items:center}
+.recipeName{font-size:16px;letter-spacing:-.25px}
+.recipeName .glyph{font-size:20px;color:var(--tone);line-height:1}
+.recipeRow .priceGold{font-size:13px}
+.shortEffect{font-weight:500}
+.rowMats{gap:3px;font-size:12px}
+.rowMats .need{margin-left:4px}
+.toPack{color:light-dark(#1644a7,#bfd9ff);background:var(--bg)}
+.toPack small{display:block}
+@media(max-width:359px),(max-height:685px){
+ .cardGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .collect strong,.cardFoot b{font-size:16px}
+ .cardFoot,.stripe{font-size:14px}
+ .collect{grid-template-rows:29px 34px minmax(32px,auto) 28px 1fr}
+ .recipeRow .studyGrid{grid-template-columns:repeat(3,37px)}
+ .recipeRow .studyGrid span{height:37px}
+ .inspect .box .effectText,.inspect .box .mute,.inspect .box .req{font-size:15px}
+ .studyInfo,.recipeRow .priceGold{font-size:15px}
+ .recipeName,.shelfHead{font-size:18px}
+ .rowMats,.recipeRow .tag,.deckRow button{font-size:13px}
+ .tier>.shelfHead,.category>.shelfHead,.viewSwitch button,.deckArea .presets button,.matChoices button,.choices button{min-height:47px}
+}
+.inspect .box,.pack .box,.packWon .box{padding:16px;gap:11px}
+.inspect h2,.pack h2{font-size:21px}
+.inspect .between button,.pack .between button{flex:none}
+.effectText{font-size:14px}
+.patternWrap{display:flex;align-items:center;gap:16px;background:var(--bg);padding:12px;border-radius:14px;font-size:14px}
+.studyGrid{display:grid;grid-template-columns:repeat(3,42px);gap:4px;flex:none}
+.studyGrid span{display:grid;place-items:center;position:relative;height:42px;border-radius:7px;background:var(--line);color:white}
+.studyGrid small{position:absolute;bottom:0;right:3px;font-size:10px;font-weight:750}
+.studyGrid.reflected{direction:rtl}
+.studyGrid.covered span{background:var(--line)!important}
+.studyGrid.covered span>*{visibility:hidden}
+.priceGold{color:light-dark(#855003,#ffce62);font-size:16px}
+.packs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.packCard{text-align:left;padding:10px;display:grid;grid-template-rows:auto 1fr auto;gap:8px;font-size:15px;color:var(--ink);border:0}
+.packCard .between,.packCard .flex{gap:4px}
+.packCard .mute{font-weight:500;line-height:1.25;font-size:12px}
+.packCard .swatch{height:30px;width:30px;border-radius:8px}
+.packCard .symbol{height:22px;width:22px}
+.packList{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:6px;font-size:12px}
+.packList .glyph{font-size:18px;width:20px;text-align:center}
+.cashLabel{font-size:12px;color:light-dark(#086348,#8fe9c9)}
+.packWon .swatch{margin:auto;width:56px;height:56px;border-radius:15px}
+.packWon .swatch svg{height:38px;width:38px}
+.packItem{padding:10px;gap:6px}
+.materialTile details button{margin-top:8px;width:100%;background:var(--bg);scroll-margin-top:200px}
+.collectionPage .kitBox{top:-4px}
+
+.packItem .glyph{width:34px;text-align:center}
+@media(hover:hover){.collect:hover,.packCard:hover,.recipeRow:hover{outline:2px solid #ffcf53}}
+
+#s-battle{gap:7px}
+#s-battle .gold{padding:4px 6px;gap:5px;display:grid;grid-template-columns:1fr 1.38fr 1.28fr}
+.gold>b{padding-left:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#b-rate{display:block;font-size:12px;margin-top:2px}
+.gold button{display:flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:4px 2px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gold button .coin{margin:0 0 0 2px;width:11px;height:11px}
+.gold .summon{background:#1d4ed8;border:0;color:white}
+.gold button:disabled{opacity:.68}
+#b-recent .off{opacity:.8;text-align:center;font-size:12px}
+.balanceOptions{display:grid;gap:6px}
+.balanceOptions button{font-size:14px}
+.balanceOptions button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
+.box .summaryStats{background:var(--bg);padding:10px;border-radius:10px}
+.summaryStats .between{gap:12px;padding:4px 0}
+.summaryStats b{text-align:right;color:var(--ink)}
+#sheet.dev .box>.between:first-child{position:sticky;z-index:1;top:-20px;background:var(--card);padding-block:6px}
+
+.campaignPage{gap:9px;padding:0 12px 10px;overflow:hidden}
+.modes,.dailyBar{display:flex;gap:6px}
+.modes{background:#102d80;border-radius:14px;padding:4px}
+.modes button,.dailyBar button{flex:1;min-height:40px;color:white;padding:4px;font-weight:750}
+.modes button{border:0;background:none}
+.modes button[aria-pressed=true]{background:white;color:#173f9c;box-shadow:0 2px 4px #00184c80}
+.dailyBar button{font-size:14px}
+.campaignPage .atlas,.campaignPage .online{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;position:relative;border-radius:16px;scrollbar-width:thin;scrollbar-color:#142b5766 transparent}
+.atlas{box-shadow:0 0 0 2px #f8fafc38;touch-action:pan-y;overflow-anchor:none}
+.world,.terrain{position:relative}
+.worldTitle{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--deep);border:0;border-radius:0;color:white;padding:9px 15px;font-size:16px;font-weight:800;box-shadow:0 3px 0 #16263930}
+.worldTitle small{font-size:10px;letter-spacing:1px;margin-right:10px;color:#feefb5}
+.worldTitle span+span{font-size:13px}
+.land{position:absolute;width:100%;height:100%;top:0;left:0}
+.marker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:4px solid white;width:58px;height:58px;display:grid;place-items:center;font-size:23px;font-weight:900;color:white;background:#2563eb;box-shadow:0 5px #183467,0 9px 0 #1626393d;padding:0;scroll-margin-block:90px}
+.marker.locked{background:#657380;border-color:#dce6ed;box-shadow:0 5px #384762,0 9px 0 #16263938}
+.marker.cleared{background:#098363;box-shadow:0 5px #064e3b,0 9px 0 #16263938}
+.marker small{position:absolute;bottom:-4px;right:-9px;width:24px;height:24px;display:grid;place-items:center;background:#263951;border-radius:100%;font-size:13px;color:white}
+.marker.next,.marker.major{width:68px;height:68px;font-size:26px}
+.marker.major{background:#87365b;border-color:#ffd481}
+.marker.major>svg{position:absolute;top:-20px}
+.marker.next{border-color:#fff;background:#ffbc23;color:#472709;box-shadow:0 5px #ac5911,0 0 0 8px #fff4b780,0 10px 0 #16263930}
+.marker.next small{background:#174db9}
+.marker b{position:absolute;background:#182d56;color:white;font-size:13px;line-height:1.18;padding:7px 10px;border-radius:10px;width:max-content;max-width:104px;box-shadow:0 3px #0c183643}
+.marker b.west{right:calc(100% + 15px)}.marker b.east{left:calc(100% + 15px)}
+.stars{color:#ffbb18;white-space:nowrap;font-size:18px;line-height:1;text-shadow:0 1px #a85e10}
+.stars i{font-style:normal;color:#a4b1c7;text-shadow:none}
+.marker .stars{position:absolute;top:calc(100% - 3px);background:#193751;padding:3px 7px 4px;border-radius:20px}
+@media(hover:hover){.marker:hover{outline:4px solid #fff8;outline-offset:5px}}
+.online{display:flex;flex-direction:column;gap:10px;font-size:14px;padding-bottom:5px}
+.online>*{flex-shrink:0}
+.online .between b{background:#ffda75;color:#55310b;padding:5px 10px;border-radius:18px}
+.online strong{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%) rotate(-9deg);font-size:38px;background:#13295a;border-radius:50%;padding:6px 10px;color:#ffde6d;border:4px solid white;box-shadow:0 5px #213567}
+.online button:disabled{display:flex;align-items:center;text-align:left;background:#133680;color:#fff;opacity:1;border-color:#ffffff32;gap:12px;padding:10px 13px;font-size:16px}
+.online button i{font:26px system-ui;color:#b3d7ff;text-align:center;width:30px}
+.online button small{display:block;color:#d3e4ff;font-weight:500;font-size:13px}
+.online button span{flex:1}.online button svg{color:#b3d7ff}
+.stageInfo .box,.results .box{gap:9px;padding:15px;font-size:14px}
+.stageInfo .box h2{font-size:21px}
+.stageInfo .between button{font-size:14px;min-height:38px}
+.stageInfo .tile{gap:6px}
+.stageInfo .hold .none,.stageInfo .kits .soft{background:var(--bg);color:var(--mute);border:1px dashed var(--line)}
+.stageInfo .hold>div{background:var(--bg);color:var(--ink)}
+.stageInfo .battle-btn{font-size:21px;min-height:53px}
+.results .stars{font-size:29px}
+.results .actions button{padding-inline:4px;font-size:14px}
+#testStage{font:inherit;width:100%;padding:10px;border-radius:10px}
+
+/* Rarity (Clash Royale style): grey Common, orange Rare, purple Epic, rainbow Legendary */
+.r-common{--rc:#7c8ea6}.r-rare{--rc:#f08a1c}.r-epic{--rc:#a855f7}.r-legendary{--rc:#f5b700}
+.rainbow,.r-legendary .rtop,.rtag.r-legendary,.rarityHead.r-legendary .gem{background:linear-gradient(100deg,#f59e0b,#ec4899,#06b6d4)}
+.typeChips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:3px;border-radius:12px;background:#122f83}
+.typeChips button{border:0;background:none;color:#d8e8ff;min-height:38px;font-size:13px;padding:2px;border-radius:9px}
+.typeChips [aria-pressed=true]{background:#fff;color:#153d8a;box-shadow:0 1px 3px #00113e60}
+.matChip{display:flex;align-items:center;gap:6px;background:#ffffff1f;border-radius:12px;padding:6px 8px;font-size:13px}
+.matChip>span:not(.chipMat){flex:1;font-weight:700}.matChip button{min-height:34px;font-size:13px;flex:none}
+.rarityGroup{display:grid;gap:7px}
+.rarityHead{display:flex;align-items:center;gap:9px;font-size:16px;padding:4px 2px 0}
+.rarityHead>span:last-child{margin-left:auto;font-size:13px;opacity:.9}
+.rarityHead .gem{width:13px;height:13px;transform:rotate(45deg);border-radius:3px;background:var(--rc);box-shadow:0 0 0 2px #ffffffa0}
+.rcard{--bgc:var(--card);--tone:light-dark(#1650ba,#96bdff);display:grid;grid-template-rows:24px 34px minmax(30px,auto) minmax(15px,auto) 22px auto;align-items:center;justify-items:center;gap:2px;padding:0 0 6px;min-height:0;
+ border:3px solid var(--rc);border-radius:12px;background:var(--bgc);color:var(--ink);overflow:hidden;text-align:center;box-shadow:0 2px 0 #0b246b55}
+.rcard.spell{--tone:light-dark(#8221bc,#d8adff)}.rcard.trap{--tone:light-dark(#036a4c,#80e9c5)}
+.rcard.r-legendary{border-color:transparent;background:linear-gradient(var(--bgc),var(--bgc)) padding-box,linear-gradient(135deg,#fbbf24,#f472b6,#22d3ee,#a3e635) border-box}
+.rcard.missing{--bgc:light-dark(#d9e0ea,#151c27)}
+.rcard.missing .cardArt,.rcard.missing .ingredientRow,.rcard.missing strong{opacity:.6;filter:grayscale(.6)}
+.rcard.selected{outline:3px solid #ffc33a;outline-offset:1px}
+.rtop{align-self:stretch;justify-self:stretch;display:flex;align-items:center;justify-content:space-between;padding:0 5px;background:var(--rc);color:#fff;font-size:12px;font-weight:800}
+.gcost{display:flex;align-items:center;gap:1px;font-variant-numeric:tabular-nums}.gcost .coin{margin-right:2px}
+.rcard .inDeck{font-size:10.5px}
+.rcard strong{font-size:13px;line-height:1.1;padding-inline:3px;overflow-wrap:anywhere;text-wrap:balance}
+.rcard.advanced .rtype{color:light-dark(#6726a3,#dbb2ff)}
+.rtype{font-size:11px;color:var(--mute);font-weight:650;line-height:1}
+.rcard .chipMat{width:19px;height:19px}.rcard .chipMat svg{width:14px;height:14px}
+.rcard .cardFoot{font-size:11.5px;padding:0 3px;line-height:1.2}
+.rtag{background:var(--rc)}
+.deckRow button.r-common,.deckRow button.r-rare,.deckRow button.r-epic,.deckRow button.r-legendary{--accent:var(--rc)}
+@media(hover:hover){.rcard:hover{outline:2px solid #ffcf53}}
+
+.duel .choice{display:flex;align-items:center;gap:12px;padding:12px;border:2px solid #ffffff30;color:white;background:#173888;text-align:left;font-size:17px;min-height:76px}
+.choice i{font:30px system-ui;width:38px;text-align:center}
+.choice span{flex:1}.choice small{font-size:13px;font-weight:500;display:block;margin-top:3px}
+.choice[aria-pressed=true]{background:white;color:#153d8a;border-color:#fbbf24;box-shadow:0 4px #c08221}
+.choice[aria-pressed=true]>b{color:#05765e}
+.duel .actions button{min-height:52px;font-size:17px}
+.duel .soon{text-align:center;color:#d4e4ff;line-height:1.7;font-size:13px}.soon svg{vertical-align:middle}
+.inRoom #tabs,.inRoom .modes,.inRoom .mtop .pill{display:none}
+.inRoom .mtop{padding-bottom:3px}.inRoom .mtop:before{content:"BATTLE FORGE";font-size:16px;letter-spacing:1px;font-weight:900}
+.inRoom .mtop button{font-size:13px}
+.roomCode{font-size:30px;letter-spacing:5px}
+.seat{padding:11px;gap:8px}
+.seat .between b{display:block;font-size:16px;overflow-wrap:anywhere}.seat .between span+span{text-align:right;font-size:12px}
+.seat .between span+span b{font-size:14px}
+.waitSeat{padding:28px 5px;text-align:center;border-radius:14px;border:2px dashed #ffffff60}
+.miniBuild{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;align-items:stretch}
+.miniBuild>div,.miniBuild>b{display:grid;place-items:center;background:var(--bg);border-radius:9px;line-height:1.15;font-size:12px;padding:5px 1px;overflow-wrap:anywhere}
+.miniBuild>div{border-bottom:3px solid var(--rc,var(--line));font-weight:700}
+.miniBuild>b{color:white;font-size:11px;background:#64748b;display:flex;justify-content:center;gap:3px}
+.miniBuild svg{width:16px;height:18px}
+.mpList{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mpList button{font-size:13px;display:grid;justify-items:center;align-content:center;gap:5px;position:relative;padding:8px 3px;border:2px solid var(--rc,var(--line));overflow-wrap:anywhere}
+.mpList button.chosen{background:#dbeafe;color:#11255a;border-color:#2563eb}
+.mpList em:not(:empty){font-size:12px;font-style:normal;position:absolute;background:#2563eb;right:2px;top:2px;border-radius:20px;color:white;width:19px}
+.mpList button:disabled{opacity:.64}
+.mpEdit .box>.between:first-child{position:sticky;top:-20px;background:var(--card);z-index:1;padding-block:6px}
+.count{font-weight:900;font-size:42px;line-height:1.3;background:#0b235b;color:#ffc343;text-align:center;border-radius:16px;position:sticky;bottom:0}
+.box input{width:100%;padding:12px;border-radius:12px;font:inherit;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+#mpCode{text-transform:uppercase;letter-spacing:4px;font-size:22px}
+.inRoom .btop .grow{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.formats .choice[aria-pressed=true] :is(i,small){color:#365785}
+.formats .format{background:#173888;color:white;border:2px solid #ffffff42;padding:6px 2px;font-size:15px;font-weight:700}
+.formats .format b{display:block;font-size:20px}
+.formats .format[aria-pressed=true]{color:#13295a;background:#ffdf83;border-color:#ffbb26}
+.formats .arena{max-height:156px;width:100%}
+.formats .choice{min-height:65px;padding:8px 12px}
+.teamLobby{gap:8px}
+.teamLobby .roomCode{font-size:24px;letter-spacing:3px}
+.teamBlock{border-radius:15px;background:var(--stripe);padding:6px;color:white}
+.teamBlock.t0{--stripe:#134ba9}
+.teamBlock.t1{--stripe:#ab2943}
+.teamBlock>div:first-child{font-size:14px;font-weight:800;padding:0 6px 5px}
+.teamRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.teamSlot,.vacancy{display:grid;gap:3px;align-content:center;padding:6px 4px;font-weight:700;border:2px solid transparent;background:var(--card);color:var(--ink);min-height:117px}
+.teamSlot.mine{border-color:#ffbf2e;box-shadow:inset 0 0 0 1px #c8830e}
+.teamSlot small,.seatHint{font-size:12px;text-align:center}
+.teamSlot small{color:var(--mute);font-weight:600}
+.teamSlot.ready small{color:light-dark(#057852,#55e1a4)}
+.seatName{font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.teamIcons{display:flex;justify-content:center;gap:4px;font-size:12px}
+.teamIcons i{border-radius:6px;background:var(--bg);width:28px;height:28px;display:grid;place-items:center;font:700 18px/1 system-ui;border-bottom:3px solid var(--rc,var(--line))}
+.kitIcons i{height:23px;border:0;color:#fff}
+.kitIcons svg{width:17px;height:18px}
+.vacancy{text-align:center;font-size:12px;border:1px dashed #ffffff90;background:#ffffff14;border-radius:12px;color:white;gap:9px}
+.vacancy button{min-height:44px}
+.teamFooter{display:grid;gap:8px}
+.teamLobby .actions button{min-height:46px;padding:5px 2px;font-size:15px}
+.contribution{background:var(--card);color:var(--ink);border-radius:9px;padding:6px;font-size:12px}
+.contribution+.contribution{margin-top:4px}
+.contribution b{font-size:14px}
+@media(max-height:735px){
+ .formats .arena{max-height:106px}
+ .formats{gap:7px}
+ .formats .choice{min-height:55px;font-size:15px}
+ .formats .choice small{font-size:12px}
+ .teamLobby{gap:5px}
+ .teamSlot,.vacancy{min-height:104px;padding-block:3px}
+ .teamFooter{gap:5px}
+}
+
+.teamLobby .roomCode{display:inline-block;margin-top:4px}
+.online .teamSlot .teamIcons i{color:var(--ink);font-size:18px}
+.online .teamSlot .kitIcons i{color:white}
+.online .teamSlot small{color:var(--mute);font-size:13px}
+.online .teamSlot.ready small{color:light-dark(#057852,#55e1a4);font-weight:700}
+.mbody .duel .between button.soft,.mbody .teamLobby .actions button,.mbody .teamLobby .vacancy button,.mbody .formats .actions button{min-height:max(46px,calc(45px / var(--s,1)))}
+.teamLobby .heading{line-height:1.4}
+.teamLobby .teamSlot{min-height:clamp(120px,17vh,152px);align-content:space-evenly}
+.teamLobby .seatName{font-size:15px}
+.teamLobby .teamIcons i{width:30px}
+.teamLobby .kitIcons svg{color:white}
+.teamLobby .seatHint{font-size:13px}
+.teamLobby .launch,.formats .launch{color:#472304}
+.teamLobby .teamFooter{margin-top:4px}
+.teamLobby .swapButton{display:flex;gap:9px;justify-content:center;align-items:center;min-height:max(48px,calc(45px / var(--s,1)));background:#fff;color:#123d91;font-size:16px;font-weight:800;border:1px solid #b6d6ff}
+.teamLobby .swapButton span{flex:none;font-size:23px;line-height:1}
+.teamLobby .teamSlot.picked{background:#fff3c7;color:#392700;border-color:#ffbc24;box-shadow:inset 0 0 0 2px #e8a10c}
+.teamLobby .picked small{color:#5a4320}
+.teamLobby .pickMark{flex:none;justify-self:center;border-radius:18px;background:#e2edff;color:#123d91;font-size:13px;font-weight:800;padding:5px 10px}
+.teamLobby .picked .pickMark{background:#125c48;color:white}
+.teamLobby.picking .teamSlot:disabled{display:grid;text-align:center;opacity:.65}
+.teamLobby .swapPrompt{background:#0e3074;padding:11px;border-radius:12px;text-align:center;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.teamLobby .teamSlot .seatName{display:block;width:100%}
+</style>
+<section class="screen" id="s-battle">
+ <div class="btop"><span class="grow" id="b-title"></span><button data-act="pause">Ⅱ Pause</button><button data-act="help">?</button></div>
+ <div class="field"><canvas id="cv" aria-label="Blue castle on the left, enemy castle on the right"></canvas></div>
+ <div class="gold">
+  <b><span class="coin"></span><span id="b-gold">0</span><small id="b-rate"></small></b>
+  <button class="incbtn" data-act="income" id="b-inc"></button>
+  <button class="summon" data-act="unit soldier"><svg width="19" height="23" viewBox="0 0 20 24" fill="currentColor" aria-hidden="true"><path d="M2 12V9a8 8 0 0 1 16 0v3l-7 2v7H9v-7zM3 14l4 2v6l-4-2zm14 0-4 2v6l4-2z"/></svg>Soldier <span class="coin s"></span><span id="price-soldier"></span></button>
+ </div>
+ <div class="lbl"><b>Ready cards · tap to play</b><span id="b-armed"></span></div>
+ <div class="hand" id="b-hand"></div>
+ <div class="toolrow">
+  <button data-act="book" class="primary">Recipes</button>
+  <div class="recent" id="b-recent" role="group" aria-label="Recent recipes · Quick Craft"></div>
+  <button data-act="clear" id="b-clear">Clear</button>
+ </div>
+ <div class="forge">
+  <div class="palette" id="b-palette"></div>
+  <div class="table" id="b-table"></div>
+  <div class="side">
+   <div class="info" id="b-info" aria-live="polite"></div>
+   <button class="launch" data-act="craft" id="b-launch" aria-live="polite" disabled>Craft</button>
+  </div>
+ </div>
+</section>
+<div class="over" id="sheet" hidden><div id="box" class="box" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"></div>
+</div>
+<script src="runtime-config.js"></script>
+<script>const DEVELOPMENT=globalThis.BF_DEVELOPMENT===true;</script>
+<script src="shared.js"></script>
+<script src="online.js"></script>
+<script src="assets/characters/company.js"></script>
+<script src="assets/environments/kingdoms.js"></script>
+<script src="assets/effects/magic.js"></script>
+<script src="assets/audio/forge.js"></script>
+<script src="audio.js"></script>
+<script src="presentation.js"></script>
+<script>
+'use strict';
+
+
+const btn=(action,label,cls='',disabled=false)=>`<button data-act="${action}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`;
+const mute=s=>`<div class="mute">${s}</div>`;
+const mini=rec=>{let h='';for(let r=0;r<3;r++)for(let c=0;c<3;c++){const m=(rec[r]||'')[c];h+=MAT[m]?`<i style="background:${MAT[m].color}">${m}</i>`:'<i></i>'}return `<div class="mini">${h}</div>`};
+const glyph=c=>`<span class="glyph">${c.icon}</span>`;
+function needs(id){const rec=CARDS[id].recipe.join('');return entries(MAT).map(([k,m])=>rec.includes(k)?`${rec.split(k).length-1} ${m.name}`:'').filter(Boolean).join(' · ')}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+let tab='battle',stage=frontier(),mode='Campaign',toastTimer;
+function toast(s,quick=false){clearTimeout(toastTimer);$('toast').classList.toggle('quick-note',quick);$('toast').textContent=s;$('toast').style.display='block';toastTimer=setTimeout(()=>$('toast').style.display='none',1900)}
+const tabs={
+ shop:['Shop','M3 9h18l-3-6H6L3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v8h14v-8M10 21v-6h4v6'],
+ cards:['Inventory','M8 5h12v16H8z M5 17L2 3l12-2 .5 2 M14 9l3 4-3 4-3-4z'],
+ battle:['Battle','M3 3l5 1 13 16-1 1L4 8zM14 20l6-6M21 3l-5 1-2 3 3 3 3-2zM3 20l6-7 2 2-7 6zM4 14l6 6'],
+ skills:['Skill Tree','M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z M12 8v4H5v4M12 12h7v4'],
+ recipes:['Recipes','M12 6Q8 2 2 4v15q6-2 10 2 4-4 10-2V4q-6-2-10 2v15M5 8l4 1 M15 9l4-1 M5 12l4 1 M15 13l4-1']
+};
+$('tabs').innerHTML=entries(tabs).map(([id,[name,path]])=>btn('tab '+id,`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="${path}"/></svg>${name}`)).join('');
+function arena(){
+ const fort=(x,color,dark,dir)=>`<g transform="translate(${x} 0) scale(${dir} 1)">
+  <path stroke="#334155" stroke-width="3" d="M0 62V19"/><path fill="${color}" d="M0 18h32l-9 8 9 8H0z"/>
+  <path fill="${dark}" d="M-26 52h12v10h8V52H6v10h8V52h12v25h-5v65h-42V77h-5z"/>
+  <path fill="${color}" d="M-17 77h34v61h-34zM-22 67h44v6h-44z"/>
+  <path fill="#192c49" d="M-8 142v-19a8 8 0 0 1 16 0v19zM-10 85h5v12h-5zM5 85h5v12H5z"/></g>`;
+ return `<div class="arena"><svg viewBox="0 0 372 180" preserveAspectRatio="none" aria-hidden="true">
+ <path fill="#bfe3ff" d="M0 0h372v98H0z"/><circle cx="244" cy="37" r="18" fill="#ffe58a"/>
+ <path fill="#ffffffbc" d="M97 40a12 12 0 0 1 12-13 18 18 0 0 1 34 2 11 11 0 0 1 12 11zM264 61a10 10 0 0 1 10-9 13 13 0 0 1 25 9z"/>
+ <path fill="#61ac72" d="M0 88Q67 32 152 88Q223 40 305 83L372 54v51H0z"/>
+ <path fill="#81c969" d="M0 78q94 25 160 12t212 3v18H0z"/>
+ <path fill="#d4ab73" d="M0 111h372v33H0z"/>
+ <path stroke="#62b056" stroke-width="4" d="M21 161h20m50-7h11m43 11h23m71-9h14m42 8h18M120 101h15m70-3h15"/>
+ ${fort(45,'#2563eb','#1e3a8a',1)}${fort(327,'#dc2626','#8b1c22',-1)}
+ ${[101,128,155,217,244,271].map((x,i)=>`<circle cx="${x}" cy="${i%2?131:120}" r="${i===2?12:9}" fill="${i<3?'#2563eb':'#dc2626'}" stroke="${i===2?'#ffcd38':i<3?'#1e3a8a':'#8b1c22'}" stroke-width="3"/>`).join('')}</svg></div>`;
+}
+function handPreview(){
+ return `<div class="hold">${Array.from({length:4},(_,i)=>CARDS[deck()[i]]).map(c=>c?`<div class="${c.type}">${glyph(c)}${c.name}</div>`:'<div class="none">Empty</div>').join('')}</div>`;
+}
+
+// Shared palette for route terrain, castles and the combat lane.
+const PALETTE={
+ green:['#a1d971','#7bc461','#448b4b','#236348','#ffe5a1','#75ccea','#c7eeff','#df4244','#852636','#dfb37e'],
+ fire:['#d57955','#b55a46','#793d40','#502a37','#ffd283','#ff9527','#ffdead','#ce3824','#6b2132','#ce8662'],
+ ice:['#e2f6ff','#b5e2f7','#78afdc','#476bac','#ffffff','#51b9ec','#e6f7ff','#4467bd','#26366e','#abd4e8'],
+ ruins:['#97ada1','#778f86','#586477','#393754','#edd6b7','#535580','#c4bada','#714693','#372447','#a7979c'],
+ gem:['#c5b4f5','#a18adf','#7260b9','#423080','#f8dcff','#5edafa','#dcd5ff','#8c38b7','#4c177c','#b6a0db']
+};
+const lockMark=`<svg width="14" height="16" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V6a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="1" y="7" width="14" height="10" rx="2" fill="currentColor"/></svg>`;
+const crown=`<svg width="27" height="21" viewBox="0 0 28 22" aria-hidden="true"><path d="M4 19 1 4l7 6 6-9 6 9 7-6-3 15z" fill="#ffc124" stroke="#8c4118" stroke-linejoin="round" stroke-width="2"/><path d="M6 15h16" stroke="#fff6bc" stroke-width="2"/></svg>`;
+const stars=n=>`<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`;
+function landscape(theme,points,height){
+ const [land,grass,shade,deep,sand,water,sky,red]=PALETTE[theme],snow=theme==='ice',hot=theme==='fire',gem=theme==='gem',ruin=theme==='ruins';
+ const route=[[196,0],...points,[196,height]];
+ const path=route.map(([x,y],i)=>{if(!i)return 'M196 0';const [px,py]=route[i-1],mid=(py+y)/2;return 'C'+px+' '+mid+' '+x+' '+mid+' '+x+' '+y}).join(' ');
+ const road=(color,width,extra='')=>`<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" ${extra}/>`;
+ const pieces=[];
+ function place(x,y,k,body){pieces.push(`<g transform="translate(${x} ${y}) scale(${k})"><ellipse rx="17" ry="5" fill="${deep}" opacity=".23"/>${body}</g>`)}
+ const tree=`<path stroke="${deep}" stroke-width="5" d="M0 0v-14"/><path fill="${deep}" d="M0-41 14-9Q0-3-14-9Z"/><path fill="${snow?'#fff':'#318855'}" d="M0-43 11-17Q0-12-11-17Z"/><path fill="${snow?'#f4feff':'#56ae58'}" d="M0-43 8-26Q0-21-8-26Z"/>`;
+ const crystal=`<path fill="${deep}" d="M-5 0-10-31 0-45 10-30 6 0Z"/><path fill="#68e8ff" d="M-5-3-9-30 0-43 1-5Z"/><path fill="#8075ff" d="M1-6 0-43 9-30 5-2Z"/><path fill="#fff" d="M-8-30 0-43-3-30Z"/>`;
+ const decor=gem?crystal:ruin?`<path fill="${deep}" d="M-9 0v-24a10 10 0 0 1 20 0V0Z"/><path fill="#b6b9c9" d="M-10-2v-23a9 9 0 0 1 18 0v23Z"/><path stroke="${shade}" stroke-width="3" d="M-1-24v15M-6-19H4"/>`:hot?`<path fill="${deep}" d="M-20 0-6-38H6L22 0Z"/><path fill="#ff843d" d="M-6-38H6L13-20 3-29 0-12-5-28-13-19Z"/><ellipse cy="-38" rx="6" ry="2" fill="#ffe971"/>`:tree;
+ const keep=`<path fill="${deep}" d="M-28 0v-34h14v-17h28v17h14V0Z"/><path fill="${snow?'white':sand}" d="M-26-3v-30h11v30zm14 0v-46h24v46zm27 0v-30h11v30z"/><path fill="${red}" d="M-32-33l12-18 10 18zm20-16 12-22 12 22zm22 16 10-18 12 18Z"/><path stroke="${deep}" stroke-width="4" d="M0-39v9m-21 4v6m42 0v-6"/><path fill="${deep}" d="M-6 0v-13a6 6 0 1 1 12 0V0Z"/>`;
+ for(let i=0;i<points.length;i++){
+  const [x,y]=points[i],left=x>195,far=left?65:330;
+  if(i===0||i===points.length-1)place(far,y+21,i?1.3:1.04,keep);
+  else for(const [dx,dy,k] of [[-23,-2,.87],[10,-9,1.13],[29,14,.68],[-4,21,.76]])place(far+dx,y+dy,k,decor);
+  if(i%3===1)place(left?370:22,y+30,.82,decor);
+  if(i%3===2)place(left?355:34,y-25,.56,decor);
+ }
+ const stream=`M-24 277 C94 342 139 240 220 283 S315 287 432 329 M-30 720Q40 670 125 712T260 731T420 698`;
+ return `<svg class="land" viewBox="0 0 400 ${height}" preserveAspectRatio="none" aria-hidden="true">
+ <rect width="400" height="${height}" fill="${land}"/>
+ ${Array.from({length:15},(_,i)=>`<ellipse cx="${i%2?396:0}" cy="${i*83}" rx="${80+(i*39)%108}" ry="85" fill="${grass}"/>`).join('')}
+ ${Array.from({length:118},(_,i)=>`<path d="M${(i*107)%403} ${(i*57)%height}l3 3 2-5m3 4 3-3" stroke="${i%4?shade:sand}" opacity=".45" fill="none" stroke-width="2.5"/>`).join('')}
+ <g fill="none" stroke-linecap="round"><path d="${stream}" stroke="${shade}" stroke-width="36"/><path d="${stream}" stroke="${water}" stroke-width="29"/><path d="${stream}" stroke="${hot?'#ffe524':'#ffffff87'}" stroke-width="3" stroke-dasharray="19 44 5 13"/></g>
+ ${road(deep+'60',31)}${road(sand,25)}${road(deep+'68',4,'stroke-dasharray="1 12" stroke-linecap="round"')}${pieces.join('')}</svg>`;
+}
+function worldMap(w,i,focus){
+ const rows=STAGES.filter(s=>s.world===w.id),done=rows.filter(s=>cleared(s.n)).length;
+ const points=rows.map((_,j)=>[[132,235,295,200,107,149,266,286,160,115][j%10],81+j*104]);
+ const h=rows.length*104+59;
+ return `<section class="world" id="world-${w.id}" style="--deep:${PALETTE[w.id][3]}">
+ <button class="worldTitle" data-act="worlds"><span><small>WORLD ${i+1}</small>${w.name}</span><span>${done}/${rows.length} &nbsp;⌄</span></button>
+ <div class="terrain" style="height:${h}px">${landscape(w.id,points,h)}
+ ${rows.map((s,j)=>{
+  const done=cleared(s.n),current=!done&&s.n===focus,open=available(s.n),[x,y]=points[j];
+  const state=done?'cleared':current?'next':open?'open':'locked';
+  return `<button data-act="stage ${s.n}" class="marker ${state} ${s.major?'major':''}" style="left:${x/4}%;top:${y}px" aria-label="Stage ${s.n}, ${s.name}, ${state}${s.major?', world boss':''}${done?', '+save.stars[s.id]+' stars':''}">
+  ${s.major?crown:''}${s.n}<small>${done?'✓':open?'▶':lockMark}</small>
+  ${done?stars(save.stars[s.id]):''}${current||s.major?`<b class="${x>200?'west':'east'}">${current?'Next · ':''}${s.major?'Boss':s.name}</b>`:''}</button>`;
+ }).join('')}</div></section>`;
+}
+function lobby(){
+ const d=save.day,focus=frontier();
+ return `<div class="modes">${['Campaign','Multiplayer'].map(v=>`<button data-act="mode ${v}" aria-pressed="${v===mode}">${v}</button>`).join('')}</div>
+ ${mode==='Campaign'?`<div class="atlas" id="atlas" tabindex="0" aria-label="Campaign map">${WORLDS.map((w,i)=>worldMap(w,i,focus)).join('')}</div>
+ <div class="dailyBar">${btn('gift',d.gift?'Daily ✓':`Daily +${ECON.daily}`,'soft',d.gift)}${btn('quests',`Quests ${d.claimed.length}/3${entries(ECON.quests).some(([k,[,n]])=>d[k]>=n&&!d.claimed.includes(k))?' ●':''}`,'soft')}${btn('tab shop',`Chests ${save.chests}`,'soft')}</div>`:multiplayer()}`;
+}
+function centerMap(n){
+ const el=$('atlas'),node=el?.querySelector(`[data-act="stage ${n}"]`);
+ if(!node)return;
+ el.scrollTop=node.parentElement.parentElement.offsetTop+node.parentElement.offsetTop+node.offsetTop-el.clientHeight*.42;
+}
+function chooseWorld(){
+ dialog('worlds','Campaign',`<div class="between"><b>${save.completed.length} / ${STAGES.length} cleared</b><b>★ ${Object.values(save.stars).reduce((a,b)=>a+b,0)} / ${STAGES.length*3}</b></div>`+WORLDS.map((w,i)=>{
+  const list=STAGES.filter(s=>s.world===w.id);
+  return btn('jump '+list[0].n,`<span>${i+1}. ${w.name}</span><span>${list[0].n}–${list.at(-1).n} ›</span>`,'between');
+ }).join('')+btn('jump '+frontier(),'Current stage · '+frontier(),'primary'));
+}
+
+function stageInfo(n){
+ const s=STAGES[n-1];if(!s||G)return;
+ stage=n;
+ const w=worldFor(s),ready=available(n),types=[...new Set(s.waves.join('').replace(/[ B]/g,''))].map(c=>s.enemies[enemyType[c]].name);
+ dialog('stageInfo',`${n}. ${s.name}`,`
+ <div class="between"><b>${w.name}</b><b class="tag" style="background:${PALETTE[s.theme][3]}">${s.difficulty}</b></div>
+ <div class="tile">${s.major?`<b>${w.boss}</b>${w.power}`:s.brief}
+ ${mute(w.feature+' · '+types.join(', '))}${types.includes('Siege orb')?mute('Siege orbs punish tightly grouped units.'):''}
+ <div class="between"><b>+${s.rewards.win} Cash</b><b>Best ${stars(save.stars[s.id]||0)}</b></div>
+ <div>${s.objectives.map(o=>`<div>☆ ${objectiveText(o)}</div>`).join('')}</div></div>
+ ${ready?`<div class="between"><b>Starting Deck ${save.active+1} · ${deck().length}/4</b>${btn('inventory cards','Edit deck')}</div>
+ ${handPreview()}
+ <div class="between">${btn('compatible',craftables().length+' craftable ›')}${btn('inventory materials','Edit materials · '+(save.kitIndex+1))}</div>${kitSlots()}${kitNote()}
+ ${btn('start',validKit()?'Start Battle':'Equip 4 materials','battle-btn',!validKit())}`:`<b class="tile">Clear Stage ${n-1} to unlock this ${STAGES[n-2].world!==s.world?'world':'stage'}.</b>`}`);
+}
+
+// Filter by any chosen base ingredient, but require the whole recipe to craft.
+const emptyFilters=()=>({mat:[],type:[],tier:'',all:false,fold:{}});
+let filters={cards:emptyFilters(),recipes:emptyFilters()},detailId='',draft=null;
+const tierName=t=>t.charAt(0).toUpperCase()+t.slice(1);
+const ingredients=Object.keys(MAT).filter(k=>!MAT[k].optional);
+const kinds=Object.keys(KIND),tiers=['standard','advanced'];
+const sections={
+ cards:{myStandard:'My Standard Cards',myAdvanced:'My Advanced Cards',standard:'Standard Cards Available to Buy',advanced:'Advanced Cards Available to Buy',other:'Other Material Combinations',locked:'Locked by Materials'},
+ recipes:{standard:'Standard Recipes',advanced:'Advanced Recipes',other:'Other Owned Recipes'}
+};
+const materialIcon=k=>`<span class="chipMat" title="${MAT[k].name}" aria-label="${MAT[k].name}" style="background:${MAT[k].color}">${symbol(k)}</span>`;
+const matNames=list=>list.map(k=>MAT[k].name).join(' + ');
+const padlock='<svg class="padlock" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="2.3" aria-label="Material Locked"><rect x="3" y="9" width="12" height="9" rx="2"/><path d="M5 9V6a4 4 0 0 1 8 0v3"/></svg>';
+const advancedNote='Learn these recipes before battle. No in-battle hints.';
+function rowsFor(page,f=filters[page]){
+ const study=page==='recipes',order=Object.keys(sections[page]);
+ const rows=[];
+ for(const id of ids){
+  const c=CARDS[id];
+  if(study&&!known(id)||f.type.length&&!f.type.includes(c.type)||f.tier&&f.tier!==c.recipeVisibility)continue;
+  const s=cardState(id);
+  if(f.mat.length&&!f.mat.some(k=>s.base.includes(k)))continue;
+  const group=study?(s.fits?c.recipeVisibility:'other'):(s.have?'my'+tierName(c.recipeVisibility):s.section);
+  rows.push({...s,group,c});
+ }
+ return rows.sort((a,b)=>order.indexOf(a.group)-order.indexOf(b.group)||b.fits-a.fits||
+  advanced(a.id)-advanced(b.id)||b.canBuy-a.canBuy||
+  kinds.indexOf(a.c.type)-kinds.indexOf(b.c.type)||(!study&&!a.have?a.c.price-b.c.price:0)||a.c.name.localeCompare(b.c.name,'en'));
+}
+const matches=(page=tab,f=filters[page])=>rowsFor(page,f).map(s=>s.id);
+const filterCount=f=>f.mat.length+f.type.length+Number(!!f.tier);
+
+const studyEffects={
+ knight:'Summon a durable frontline fighter.',archers:'Summon three ranged attackers.',wizard:'Deal splash damage from range.',viking:'Summon a fast melee attacker.',patrol:'Deploy a Knight and an Archer together.',
+ flame:'Melee hits set enemies on fire.',mage:'Fiery shots hit nearby enemies.',golem:'Slow nearby enemies and their attacks.',arctic:'Ranged hits slow the target.',
+ bones:'Summon four skeletons.',sentinel:'Shield nearby allies from damage.',boneguard:'Absorb damage from each hit.',
+ berserker:'Strike harder as health falls.',necromancer:'Raise shades from nearby enemy deaths.',guardian:'Reduce damage to nearby allies.',
+ meteor:'Strike the largest enemy group.',blizzard:'Slow all enemies and their attacks.',rage:'Boost allied movement and attack speed.',chain:'Lightning jumps between enemies.',
+ prison:'Freeze a group at halfway.',ambush:'Call in raiders as enemies advance.',curse:'Weaken all enemies when a group forms.',
+ inferno:'Set all enemies on fire.',wall:'Burn enemies crossing the front line.',nova:'Freeze and damage the front group.',ground:'Slow enemies in an icy area.',stormbone:'Strike up to four leading enemies.',grave:'Raise skeletons when an ally falls.',crystal:'Blast the area around the healthiest foe.',barrier:'Protect all allies when foes reach halfway.',
+ snare:'Freeze all enemies at halfway.',burst:'Damage every enemy when a group forms.',rebirth:'Heal allies and castle when an ally falls.',ward:'Slow all foes when one nears the gate.',storm:'Strike the boss when it appears.'
+};
+function recipeRow({id,c,base,fits,unequipped,unowned},grouped){
+ const inactive=unequipped.filter(k=>!unowned.includes(k));
+ const missing=[unowned.length?'Unlock &amp; equip '+matNames(unowned):'',inactive.length?'Equip '+matNames(inactive):''].filter(Boolean).join(' · ');
+ return btn('inspect '+id,`${pattern(id,true)}
+ <span class="studyInfo"><span class="recipeName">${glyph(c)}<strong>${c.name}</strong></span>
+ <span class="flex">${grouped?'':`<span class="tag ${c.type}">${KIND[c.type]}</span>`}<b class="priceGold">${cardCost(id,false)} Gold · ${COOLDOWN[id]}s CD</b></span>
+ <span class="shortEffect">${studyEffects[id]||describe(id)}</span>
+ <span class="rowMats" aria-label="${needs(id)}">${base.map(materialIcon).join('')}${fits?'':`<span class="need">${missing}</span>`}</span></span>`,
+ `recipeRow ${c.type} ${c.recipeVisibility}`);
+}
+
+// Keep expansion choices per page and view. Filtered results open separately.
+function foldKey(f,key){
+ return [f.all?'all':'kit',f.mat.slice().sort().join(''),f.type.slice().sort().join(''),f.tier,key].join('/');
+}
+function disclosure(page,key,title,count,content,defaultOpen,style,subtitle=''){
+ const f=filters[page],open=f.fold[foldKey(f,key)]??(count>0&&(f.all||!!filterCount(f)||defaultOpen));
+ const id='group-'+key;
+ return `<section class="shelf ${style}" data-section="${key}">
+ <button class="shelfHead" data-act="fold ${key}" aria-expanded="${open}" aria-controls="${id}">
+ <span>${title}${subtitle?`<small>${subtitle}</small>`:''}</span><b>${count}</b><span class="sign" aria-hidden="true">${open?'−':'+'}</span></button>
+ <div id="${id}" class="shelfBody" ${open?'':'hidden inert'}><div class="shelfItems">${content}</div></div></section>`;
+}
+function setFold(key,open,animate=true){
+ const button=$('cardGrid')?.querySelector(`[data-act="fold ${key}"]`);if(!button)return;
+ const box=$(button.getAttribute('aria-controls')),f=filters[tab];
+ const wasOpen=button.getAttribute('aria-expanded')==='true';
+ open??=!wasOpen;
+ if(open===wasOpen)return;
+ f.fold[foldKey(f,key)]=open;
+ button.setAttribute('aria-expanded',open);
+ button.querySelector('.sign').textContent=open?'−':'+';
+ const from=box.offsetHeight;
+ box.motion?.cancel();box.hidden=false;box.inert=!open;
+ const finish=()=>{box.hidden=!open;box.style.overflow='';box.motion=null};
+ if(!animate||!box.animate||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+ box.style.overflow='clip';
+ box.motion=box.animate([{height:from+'px',opacity:open ? .55 : 1},{height:(open?box.scrollHeight:0)+'px',opacity:open?1:.5}],{duration:150,easing:'ease-out'});
+ box.motion.onfinish=finish;
+}
+function browseOwned(){
+ // An empty deck slot jumps to the first found card that is not in the deck yet.
+ const grid=$('cardGrid');if(!grid)return;
+ const target=grid.querySelector('.rcard.have:not(.selected)');
+ if(target)setFold(target.closest('.shelf').dataset.section,true,false);
+ (target||grid).scrollIntoView({block:'center'});
+}
+function categoryRows(page,key,rows){
+ const render=(list,grouped)=>`<div class="recipeList">${list.map(r=>recipeRow(r,grouped)).join('')}</div>`;
+ const groups=kinds.map(t=>[t,rows.filter(r=>r.c.type===t)]).filter(([,list])=>list.length);
+ if(key.startsWith('other-')&&(rows.length<4||groups.length===1))return render(rows,false);
+ return groups.map(([t,list])=>disclosure(page,key+'-'+t,KIND[t]+'s',list.length,render(list,true),t==='hero','category '+t)).join('');
+}
+function groupedRows(page,group,rows){
+ if(page==='cards')return rarityGroups(rows);
+ if(group!=='other')return categoryRows(page,group,rows);
+ return tiers.map(t=>{
+  const list=rows.filter(r=>r.c.recipeVisibility===t);
+  if(!list.length)return '';
+  const key=group+'-'+t,name=tierName(t)+' Recipes',inner=categoryRows(page,key,list);
+  if(list.length===rows.length&&list.length<=2)return `<span class="tierNote">${name}</span>`+inner;
+  return disclosure(page,key,name,list.length,inner,t==='standard','tier '+t);
+ }).join('');
+}
+// Keep headings visible even when a loadout or filter yields zero entries.
+function grid(page,rows=rowsFor(page)){
+ const f=filters[page],study=page==='recipes',filtered=!!filterCount(f);
+ const emptyKit=study&&!filtered&&!rows.some(s=>s.fits)?'<div class="kitWarning">No owned recipes fit this loadout.</div>':'';
+ const empty=study?{
+  standard:'No owned Standard recipes fit this loadout.',
+  advanced:'No owned Advanced recipes fit. Check Other Owned Recipes or Inventory.',
+  other:'All your recipes fit this loadout.'
+ }:{
+  myStandard:'No Standard cards owned yet.',myAdvanced:'Find Advanced cards below to unlock their recipes.',
+  standard:'No more Standard cards for this loadout.',advanced:'No more Advanced cards for this loadout.',
+  other:'No other combinations available.',locked:'No cards locked by materials.'
+ };
+ return emptyKit+entries(sections[page]).map(([group,title])=>{
+  const list=rows.filter(s=>s.group===group),isAdvanced=group==='advanced'||group==='myAdvanced';
+  const subtitle=study?(isAdvanced?'Memorize before battle · No hints':group==='standard'?'In-battle hints':''):'';
+  const content=list.length?groupedRows(page,group,list):
+   `<div class="tile">${filtered?'No matches with these filters.':empty[group]}</div>`;
+  return disclosure(page,group,title,list.length,content,study?group==='standard':group.startsWith('my'),
+    'major '+(isAdvanced?'advanced':group),subtitle);
+ }).join('');
+}
+// Rarity controls appearance and order within each section, never recipe access.
+function rarityTile(s){
+ const {id,c,have,selected,unowned,unequipped,canBuy,base,fits}=s,r=rarityOf(id),locked=unowned.length>0;
+ const foot=have?(fits?'':`<span class="need">Equip ${matNames(unequipped)}</span>`)
+  :locked?`<span class="lockLine">${padlock} ${matNames(unowned)}</span>`
+  :`<span class="${canBuy?'good':'need'}">${c.price} Cash</span>`;
+ return btn('inspect '+id,`<span class="rtop"><span class="gcost" title="Gold to craft"><span class="coin s"></span>${cardCost(id,false)}</span>${selected?'<b class="inDeck">Deck ✓</b>':''}</span>
+ <span class="cardArt">${glyph(c)}</span><strong>${c.name}</strong>
+ <span class="rtype">${KIND[c.type]} · ${tierName(c.recipeVisibility)}</span>
+ <span class="ingredientRow" aria-label="${needs(id)}">${base.map(materialIcon).join('')}</span>
+ ${foot?`<span class="cardFoot">${foot}</span>`:''}`,`rcard r-${r} ${c.recipeVisibility} ${c.type} ${have?'have':'missing'} ${selected?'selected':''}`);
+}
+function rarityGroups(shown){
+ const sort=(a,b)=>b.have-a.have||(a.unowned.length>0)-(b.unowned.length>0)||b.canBuy-a.canBuy||
+  kinds.indexOf(a.c.type)-kinds.indexOf(b.c.type)||cardCost(a.id,false)-cardCost(b.id,false)||a.c.name.localeCompare(b.c.name,'en');
+ return entries(RARITY).map(([r,{name}])=>{
+  const list=shown.filter(s=>rarityOf(s.id)===r).sort(sort);if(!list.length)return '';
+  return `<section class="rarityGroup"><div class="rarityHead r-${r}"><span class="gem"></span><b>${name}</b><span>${list.length}</span></div>
+  <div class="cardGrid">${list.map(rarityTile).join('')}</div></section>`;
+ }).join('');
+}
+function rarityCollection(){
+ const f=filters.cards,all=ids.map(cardState);
+ const chips=[['all','All'],...kinds.map(t=>[t,KIND[t]+'s'])].map(([t,label])=>
+  `<button data-act="cardType ${t}" aria-pressed="${t==='all'?!f.type.length:f.type.length===1&&f.type[0]===t}">${label}</button>`).join('');
+ const mat=f.mat.length?`<div class="matChip">${f.mat.map(materialIcon).join('')}<span>${matNames(f.mat)} cards only</span>${btn('clearMat','Show all ✕','soft')}</div>`:'';
+ return `<div class="between"><b>Collection</b><span class="sub">${all.filter(s=>s.have).length} / ${ids.length} found</span></div>
+ <div class="typeChips">${chips}</div>${mat}
+ <div id="cardGrid">${grid('cards')}</div>`;
+}
+function selection(){
+ return `<div class="deckArea"><div class="between"><b>Starting Deck</b>
+ <div class="presets">${save.decks.map((_,i)=>btn('deck '+i,'Deck '+(i+1),i===save.active?'activeInv':'soft')).join('')}</div></div>
+ <div class="deckRow">${Array.from({length:4},(_,i)=>{
+ const id=deck()[i],c=CARDS[id];return c?btn('inspect '+id,`${glyph(c)}<span>${c.name}</span>`,c.type+' r-'+rarityOf(id)):btn('browse','＋ Empty','soft');
+ }).join('')}</div>${loadoutStrip()}${kitNote()}</div>`;
+}
+function loadoutStrip(){
+ return btn('inventory materials',`<span>Material Loadout</span>
+ <span class="flex">${Array.from({length:4},(_,i)=>save.loadout[i]?materialIcon(save.loadout[i]):'<span class="emptyMat">+</span>').join('')}</span><span>Edit ›</span>`,'loadoutStrip');
+}
+
+
+function collection(page){
+ const f=filters[page],study=page==='recipes',active=!!filterCount(f);
+ const views=['My Loadout',study?'All Owned Recipes':'All Cards'];
+ return `<div class="collectionNav"><div class="viewSwitch">${views.map((name,i)=>`<button data-act="scope ${i}" aria-pressed="${f.all===!!i}">${name}</button>`).join('')}</div>
+ <button data-act="filter" aria-label="Filters${active?' active':''}" title="Filters" class="filterToggle ${active?'filtered':''}">
+ <svg width="21" height="21" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M2 5h3m6 0h7M2 15h8m6 0h2"/><circle cx="8" cy="5" r="2.6"/><circle cx="13" cy="15" r="2.6"/></svg></button></div>
+ <div id="cardGrid">${grid(page)}</div>`;
+}
+function filterDialog(){
+ draft={...filters[tab],mat:[...filters[tab].mat],type:[...filters[tab].type]};
+ const chip=(action,label)=>`<button data-act="${action}">${label}</button>`;
+ dialog('filters',tab==='cards'?'Filter cards':'Filter recipes',`<div class="filterFields">
+ <div class="between"><b>Materials</b>${btn('equipped','Use equipped')}</div>
+ ${mute('Match any selected base ingredient.')}
+ <div class="matChoices">${ingredients.map(k=>chip('matFilter '+k,materialIcon(k)+MAT[k].name)).join('')}${chip('matFilter any','Any')}</div>
+ <b>Category</b><div class="choices">${kinds.map(t=>chip('typeFilter '+t,KIND[t])).join('')}</div>
+ <b>Recipe</b><div class="choices">${['',...tiers].map(t=>chip('tierFilter '+(t||'all'),t?tierName(t):'All')).join('')}</div>
+ </div><div class="actions">${btn('resetFilters','Reset all')}${btn('applyFilters','Show results','primary')}</div>`);
+ refreshFilterChoices();
+}
+function refreshFilterChoices(){
+ for(const button of $('box').querySelectorAll('.filterFields button')){
+  const [a,k]=button.dataset.act.split(' ');
+  if(a==='equipped')continue;
+  const on=a==='tierFilter'?(draft.tier||'all')===k:a==='typeFilter'?draft.type.includes(k):k==='any'?!draft.mat.length:draft.mat.includes(k);
+  button.setAttribute('aria-pressed',on);
+ }
+ const n=matches(tab,draft).length;
+ $('box').querySelector('[data-act="applyFilters"]').textContent=`Show ${n} result${n===1?'':'s'}`;
+}
+function changeChoice(a,k){
+ if(panel!=='filters')return;
+ if(a==='equipped')draft.mat=save.loadout.filter(m=>ingredients.includes(m));
+ else if(a==='tierFilter')draft.tier=k==='all'?'':k;
+ else if(k==='any')draft.mat=[];
+ else{
+  const list=a==='matFilter'?draft.mat:draft.type,i=list.indexOf(k);
+  if(i===-1)list.push(k);else list.splice(i,1);
+ }
+ refreshFilterChoices();
+}
+function inventory(){
+ const top=`<div class="between"><h2>Inventory</h2><div class="actions">${['cards','materials'].map(k=>btn('inventory '+k,k==='cards'?'Cards':'Materials',inventoryTab===k?'activeInv':'soft')).join('')}</div></div>`;
+ return top+(inventoryTab==='materials'?materials():selection()+rarityCollection());
+}
+function studyCollection(){
+ return `<h2>Recipes</h2>
+ ${loadoutStrip()}${collection('recipes')}${btn('inventory cards','Find more cards in Inventory','soft')}`;
+}
+function recipes(inBattle=false){
+ if(!inBattle)return studyCollection();
+ const row=id=>{
+  const c=CARDS[id];
+  return `<div class="tile" data-recipe="${id}"><div class="flex">${mini(c.recipe)}<div style="flex:1"><b>${c.name}</b> <span class="tag ${c.type}">${KIND[c.type]}</span>${mute(needs(id))}<b class="req">${cardCost(id,false)} Gold · ${COOLDOWN[id]}s CD</b></div>${save.hints?btn('pin '+id,G.pin===id?'Hide':'Hint'):''}</div>${mute(describe(id))}</div>`;
+ };
+ const guide=`Shift or mirror left to right. ${!G.loadout.includes("X")?"":`Soul costs +${RULES.soulFee} Gold for +${soulPct()}%.`}`;
+ const standard=ids.filter(canHint).map(row).join('');
+ return `<div class="mute"><b>Standard Recipes</b> · ${G.pvp?shortMode(MP.seat.mode)+' · ':''}Your equipped materials: ${G.loadout.map(k=>MAT[k].name).join(', ')}. ${guide} Hints only · battle continues.</div>`+(standard||mute("No standard recipes fit your equipped materials."));
+
+}
+
+let inventoryTab='cards',selectedSkill='basicHP';
+function kitSlots(edit=false){
+ return `<div class="kits">${Array.from({length:4},(_,i)=>{
+  const k=save.loadout[i],m=MAT[k];
+  return m?`<button data-act="${edit?'material '+k:'inventory materials'}" style="background:${m.color}" aria-label="${edit?'Unequip':'Edit'} ${m.name}">${symbol(k)}${m.name}${edit?' ×':''}</button>`:btn('inventory materials','＋ Empty','soft');
+ }).join('')}</div>`;
+}
+function counts(list){
+ return entries(KIND).map(([t,name])=>{const n=list.filter(id=>CARDS[id].type===t).length;return n+' '+name+(n===1?'':'s')}).join(' · ');
+}
+function summaryKit(){
+ const list=craftables(),missing=deck().filter(id=>!compatible(id));
+ return `<div class="kitBox"><div class="presets actions">${[0,1].map(i=>btn('loadout '+i,'Loadout '+(i+1),save.kitIndex===i?'activeInv':'soft')).join('')}</div>${kitSlots(true)}
+ <div class="between"><b>${list.length} craftable</b>${btn('compatible','See cards','soft')}</div>
+ <div class="sub">${counts(list)}</div>${kitNote(list,missing)}</div>`;
+}
+function kitNote(list=craftables(),missing=deck().filter(id=>!compatible(id))){
+ const note=!validKit()?'Equip four different materials to battle.':list.length<3?`Only ${list.length} owned ${list.length===1?'card fits':'cards fit'} this loadout.`:'';
+ return note||missing.length?`<div class="kitWarning">${note} ${missing.length?'Starting cards you can’t recraft · '+missing.map(id=>CARDS[id].name).join(', '):''}</div>`:'';
+}
+function compatibleDialog(){
+ const list=craftables();
+ dialog('compatible','Craftable cards',`${mute(counts(list))}${list.map(id=>`<div class="tile"><div class="between"><b>${CARDS[id].icon} ${CARDS[id].name}</b><b>${cardCost(id,false)} Gold</b></div>${mute((advanced(id)?'Advanced':'Standard')+' · '+needs(id))}</div>`).join('')||mute('No owned recipes fit. You can still play your starting hand and summon Soldiers.')}`,panel==='stageInfo'?'backToStage':'close');
+}
+
+function pattern(id,compact=false){
+ const recipe=CARDS[id].recipe;
+ return `<div class="studyGrid" aria-label="Recipe pattern">${Array.from({length:9},(_,i)=>{
+  const k=recipe[Math.floor(i/3)]?.[i%3];return MAT[k]?`<span style="background:${MAT[k].color}" title="${MAT[k].name}">${symbol(k)}${compact?'':`<small>${k}</small>`}</span>`:'<span></span>';
+ }).join('')}</div>`;
+}
+
+function inspect(id,source=tab){
+ if(G||!ids.includes(id)||(source==='recipes'&&!known(id)))return;
+ detailId=id;
+ const c=CARDS[id],{have,selected,base,unowned,unequipped,status,canBuy,fits}=cardState(id);
+ const full=deck().length===4,study=source==='recipes',list=study?matches('recipes'):[],index=list.indexOf(id);
+ const effect=c.team&&!elementalText(id)&&!advanced(id)?`Summon ${[...new Set(c.team)].map(k=>c.team.filter(v=>v===k).length+' × '+U[k].name).join(' and ')}. `:'';
+ const packs=unowned.map(k=>btn('pack '+k,`${MAT[k].name} Starter Pack · ${MAT[k].price} Cash ›${PACKS[k].includes(id)?'<small>Includes this card</small>':''}`,'toPack')).join('');
+ const price=c.price?c.price+' Cash':'Starter card';
+ const eligibility=have?'':unowned.length?`Unlock ${matNames(unowned)} before buying.`:canBuy?'Purchase unlocks the card and recipe.':`Need ${c.price-save.cash} more Cash.`;
+ const purchase=unowned.length?'':btn('buy '+id,`Buy card · ${price}`,'primary',!canBuy);
+ const deckAction=`${!selected&&full?mute('Deck full. Remove a starting card first.'):''}${btn('pick '+id,selected?'Remove from Starting Deck':'Add to Starting Deck',selected?'danger':'primary',!selected&&full)}`;
+ dialog('inspect',c.name,`<div class="flex"><div class="titleicon ${c.type}">${glyph(c)}</div>
+ <div><span class="tag rtag r-${rarityOf(id)}">${RARITY[rarityOf(id)].name}</span> <span class="tag ${c.type}">${KIND[c.type]}</span> <b class="req">${advanced(id)?'Advanced · No hint':'Standard · Hint in battle'}</b></div>
+ <b class="req ${have||canBuy?'good':'need'}" style="margin-left:auto">${have?'✓ ':unowned.length?padlock+' ':''}${status}</b></div>
+ <div class="effectText">${effect}${describe(id)}</div>
+ <div class="patternWrap">${pattern(id)}<div class="stack">
+ <b class="priceGold">${cardCost(id,false)} Gold · ${COOLDOWN[id]}s CD</b>
+ ${base.map(k=>`<span class="flex">${materialIcon(k)}${c.recipe.join('').split(k).length-1} ${MAT[k].name}</span>`).join('')}
+ </div></div>
+ ${fits?'<b class="good req">✓ Fits loadout</b>':`<div><b class="need req">Not in Loadout · Equip ${matNames(unequipped)}</b>${have?mute((unowned.length?'Unlock '+matNames(unowned)+' to craft. ':'')+'This card can still start in your deck.'):''}</div>`}
+ ${advanced(id)?mute(advancedNote):''}
+ ${study?`<div class="actions">${btn('hidePattern','Hide pattern')}${btn('mirror','Mirror')}</div>
+ ${mute(`Shift or mirror left to right. One optional Soul adds ${soulPct()}% power for ${RULES.soulFee} Gold.`)}
+ ${list.length>1?`<div class="between">${btn('cycle -1','‹ Prev')}<b>${index+1} / ${list.length}</b>${btn('cycle 1','Next ›')}</div>`:''}`:
+ `<div class="between req"><b>${c.price?'Price · ':''}${price}</b><span>${save.cash} Cash available</span></div>
+ ${eligibility?mute(eligibility):''}${have?deckAction:purchase}`}${packs}`);
+}
+function packItem(item,won=false){
+ const c=CARDS[item.id];
+ return `<div class="tile packItem"><div class="flex"><span class="${c.type}">${glyph(c)}</span><div><b>${c.name}</b>
+ ${mute(KIND[c.type]+' · Standard · '+cardCost(item.id,false)+' Gold')}</div></div>
+ <b class="${item.duplicate?'need':'good'} req">${item.duplicate?`Already owned · +${item.refund} Cash`:won?'✓ Card and recipe unlocked':'New card and recipe'}</b></div>`;
+}
+function packPanel(k){
+ const q=packQuote(k);if(G||!q)return;
+ const m=q.material;
+ dialog('pack',m.name+' Starter Pack',`<div class="flex"><span class="swatch" style="background:${m.color}">${symbol(k)}</span><div><b>${m.name} · Permanent material</b>${mute(m.desc)}</div></div>
+ ${q.items.map(item=>packItem(item)).join('')}
+ ${mute('Craft both with '+q.kit.map(v=>MAT[v].name).join(' · ')+'. Your selections stay as they are.')}
+ ${q.refund?`<b class="good req">Duplicate bonus · +${q.refund} Cash</b>`:''}
+ <div class="between"><b>${save.cash} Cash</b><span class="req">${q.can?'After purchase · '+(save.cash-q.price+q.refund)+' Cash':'Need '+(q.price-save.cash)+' more Cash'}</span></div>
+ ${btn('purchasePack '+k,'Unlock for '+q.price+' Cash','primary big',!q.can)}
+ ${btn('related '+k,'Browse all '+m.name+' cards')}`);
+}
+function packReward(q){
+ const n=q.items.filter(i=>!i.duplicate).length;
+ clearTimeout(toastTimer);$('toast').style.display='none';
+ tone(720,.24);
+ dialog('packWon',q.material.name+' unlocked!',`<div class="prize"><span class="swatch" style="background:${q.material.color}">${symbol(q.k)}</span></div>
+ <b style="text-align:center">Permanent material${n?` + ${n} new card${n===1?'':'s'}`:''}</b>
+ ${q.items.map(item=>packItem(item,true)).join('')}
+ ${mute(`Spent ${q.price} Cash${q.refund?' · Repaid '+q.refund+' Cash':''} · Balance ${save.cash} Cash`)}
+ ${mute('Deck and materials unchanged. Equip your rewards when you’re ready.')}
+ ${btn('viewMaterials','Manage materials','primary')}`);
+}
+function materials(){
+ const own=entries(MAT).filter(([k])=>save.mats.includes(k)),locked=entries(MAT).filter(([k])=>!save.mats.includes(k));
+ return `${summaryKit()}
+ <div class="sub">Tap a slot to remove a material. Equip four for unlimited use.</div>
+ ${locked.length?`<div class="heading">Starter packs</div><div class="packs">${locked.map(([k,m])=>{
+ const q=packQuote(k);
+ return btn('pack '+k,`<span class="between"><span class="flex"><span class="swatch" style="background:${m.color}">${symbol(k)}</span><b>${m.name}</b></span><b class="cashLabel">${m.price} Cash ›</b></span>
+ <span class="mute">${m.desc}</span>
+ <span class="packList">${(q?.items||[]).map(({id,duplicate})=>`<span class="flex ${CARDS[id].type}">${glyph(CARDS[id])}${CARDS[id].name}${duplicate?' ✓':''}</span>`).join('')}</span>`,'packCard',!q);
+ }).join('')}</div>`:''}
+ <div class="heading">Owned materials · ${own.length}</div>
+ ${own.map(([k,m])=>{
+ const on=save.loadout.includes(k),related=ids.filter(id=>m.optional||required(id).includes(k));
+ return `<div class="tile materialTile"><div class="between"><div class="flex"><span class="swatch" style="background:${m.color}">${symbol(k)}</span><div><b>${m.name}</b><div class="mute">${on?'Equipped':'Owned'}</div></div></div>
+ ${btn('material '+k,on?'Remove':'Equip',on?'':'primary',!on&&save.loadout.length>=4)}</div>
+ ${mute(m.desc)}<details><summary>${m.optional?'Enhances any card':related.length+' associated cards'} · ${related.filter(owned).length} owned</summary>
+ ${mute(m.optional?`Add one Soul for +${soulPct()}% power and +${RULES.soulFee} Gold.`:related.map(id=>(owned(id)?'✓ ':'')+CARDS[id].name).join(' · '))}
+ ${m.optional?'':btn('related '+k,'Browse '+m.name+' cards')}</details></div>`;
+ }).join('')}`;
+}
+function skills(){
+ const q=quote(selectedSkill);
+ const node=k=>{
+  const s=quote(k),status=s.max?'max':s.locked?'locked':s.n?'bought':'available';
+  return `<button data-act="selectSkill ${k}" aria-pressed="${selectedSkill===k}" class="perk ${status} ${s.req?'child':''}"><span>${s.icon}</span>${s.name}<small>${s.max?'★ Max':s.locked?'Locked':s.n?'✓ '+s.n+'/'+s.costs.length:'Available'}</small></button>`;
+ };
+ return `<div class="between"><h2>Skill Tree</h2><span class="sub">Permanent upgrades</span></div>
+ <div class="perkMap">${['Army','Economy','Castle','Forge'].map(branch=>`<div><strong>${branch}</strong>${Object.keys(SKILLS).filter(k=>SKILLS[k][0]===branch).map(node).join('')}</div>`).join('')}</div>
+ <div class="tile perkDetail"><div class="between"><b>${q.icon} ${q.name}</b><span class="req">Level ${q.n} / ${q.costs.length}</span></div>
+ ${mute(q.desc)}<b class="req">Current +${q.n*q.step}${q.units}${q.max?'':` → Next +${(q.n+1)*q.step}${q.units}`}</b>
+ <div class="${q.locked?'need':'good'} req">${q.req?(q.locked?'Requires ':'✓ ')+SKILLS[q.req][1]+' level 1':'No prerequisite'}</div>
+ ${btn('train '+selectedSkill,q.max?'Max level':(q.locked?'Locked':q.can?'Upgrade':'Need more Cash')+' · '+q.cost+' Cash','primary',!q.can)}</div>
+ <div class="sub">Choose a skill to see its benefits. Lines show level 1 requirements.</div>`;
+}
+
+function shop(){
+ const d=save.day;
+ return `<h2>Shop</h2><div class="tile"><b>Story chests · ${save.chests}</b>${mute(`Earn a chest on each first clear. Find a random unowned card and its recipe, or ${ECON.chestCash} Cash if your collection is complete.`)}${btn('chest','Open chest','primary',!save.chests)}
+ ${save.loot.length?mute(`Opened ${save.loot.length} · Last reward was ${save.loot[0]}`):''}</div>
+ <div class="heading">Daily offers</div><div class="sub">Ads are simulated offline. Limits reset at local midnight.</div>
+ ${[['cash',`${ECON.adCash} Cash`,d.cashAds,ECON.adLimit],['chest','Reward chest',d.chestAds,ECON.chestLimit]].map(([k,name,n,max])=>`<div class="item"><div><b>${name}</b>${mute(`${max-n} of ${max} left today`)}</div>${btn('ad '+k,'▷ Watch ad','primary',n>=max)}</div>`).join('')}
+ ${btn('inventory cards','Buy cards in Inventory →','soft')}`;
+}
+function menu(reset=false){
+ rollover();show('s-menu');document.documentElement.dataset.theme=save.theme;
+ $('m-cash').textContent=save.cash;
+ for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.act==='tab '+tab);
+ const scroll=$('atlas')?.scrollTop;
+ const body=$('m-body'),y=reset?0:body.scrollTop;
+ body.classList.toggle('campaignPage',tab==='battle');
+ body.classList.toggle('collectionPage',tab==='recipes'||tab==='cards');
+ body.innerHTML=(persistent?'':'<div class="note">Storage unavailable. Progress is temporary.</div>')+({battle:lobby,cards:inventory,skills,recipes,shop})[tab]();
+ body.scrollTop=y;
+ if($('atlas')){if(reset||scroll==null)centerMap(frontier());else $('atlas').scrollTop=scroll}
+}
+
+
+
+let adTimer;
+function closePanel(){
+ cancelInput();
+ panel='';$('sheet').hidden=true;$('box').innerHTML='';
+ $('s-menu').inert=false;$('s-battle').inert=false;
+ if(G&&!G.over)G.paused=false;
+}
+function dialog(name,title,content,close='close'){
+ cancelInput();panel=name;
+ if(G&&!G.over&&!G.pvp)G.paused=name!=='book';
+ $('sheet').className='over on '+name;$('sheet').hidden=false;
+ $('s-menu').inert=true;$('s-battle').inert=true;
+ $('box').innerHTML=`<div class="between"><h2>${title}</h2>${close?btn(close,'Close'):''}</div>${content}`;
+ $('box').scrollTop=0;
+}
+function quests(){
+ dialog('quests','Daily quests',entries(ECON.quests).map(([k,[name,n,cash]])=>{
+ const d=save.day,done=d.claimed.includes(k),a=Math.min(n,d[k]);
+ return `<div class="tile"><div class="between"><b>${name}</b>${a}/${n}</div><div class="tick"><i style="width:${100*a/n}%"></i></div>${btn('claim '+k,done?'Claimed ✓':`Claim ${cash} Cash`,'primary',done||a<n)}</div>`;
+ }).join('')+mute('Resets at local midnight.'));
+}
+function settings(){
+ dialog('settings','Settings',`${AV.controls()}<div class="actions">${btn('sound','Sound '+(save.sound?'on':'off'))}${btn('theme','Theme · '+save.theme)}</div>
+ ${btn('hints','Crafting hints '+(save.hints?'on':'off'))}${btn('help','How to play')}${DEVELOPMENT?btn('dev','Developer tools'):''}
+ <details><summary>Playtest notes</summary>
+ ${mute(`Materials are unlimited. Recipes shows hints only. Quick Craft fills an empty table. Craft pays once and stores the card. A Soul adds ${RULES.soulFee} Gold and ${soulPct()}% power.`)}
+ <p class="mute">Skills apply to future battles. Select four materials in Inventory. First clears still award chests. Win ${ECON.win} Cash or earn ${ECON.lose} on defeat.</p>
+ <p class="mute">Progress and the last enabled report are saved in this browser. Quitting or refreshing abandons the current fight. Ads are local simulations.</p></details>
+ ${btn('reset','Reset progress','danger')}`);
+}
+function help(intro=false){
+ dialog(intro?'intro':'help',intro?'Destroy the red castle':'How to play',
+ `<ol><li><b>Tap a ready card</b> to play it. Heroes fight on their own. Spells fire immediately and traps wait for a trigger.</li>
+ <li>Drag unlimited pieces onto the grid. ${compatible('knight')?'Stack Iron, Iron and Stone for a Knight.':''} Tap a piece to remove it.</li>
+ <li><b>Craft</b> pays the displayed Gold price for a card and stores it in a free slot. Each card type has its own deployment cooldown after use. You can still craft it and store it while it recharges.</li>
+ ${save.loadout.includes('X')?`<li>One Soul in a spare cell adds ${RULES.soulFee} Gold for +${soulPct()}% power.</li>`:''}
+ ${(G?G.quickEnabled:save.quickEnabled!==false)?'<li>Manual crafts give your last three recipes one <b>Quick Craft</b> charge each. Tap a charged recipe on an empty grid, then Craft at full price. Clear to cancel. Using any filled piece spends the original charge.</li>':''}
+ <li>Combat continues while you craft or check Recipes. Watch the next wave at the top.</li>
+ <li>Summon a Soldier to buy time. Each costs more than the last. Upgrade income early for more Gold.</li></ol>
+ ${mute('Four waves, then a boss. You can win early by destroying the enemy castle.')}
+ ${intro?btn('go','Start battle','primary big'):''}
+ ${(G?.profile||selectedProfile()).reinforce?mute('Ranged orbs hit clustered allies. The enemy keeps sending patrols after the final wave. Defeat the boss for extra damage against the castle.'):''}
+ <details><summary>Unit stats &amp; battlefield key</summary>${BASIC.map(k=>{const d=stats(k);return `<p><b>${d.lab} · ${d.name}</b></p>${mute(`${d.hp} HP · ${d.heal?'heals nearby allies for '+d.heal:d.dmg+' damage'} every ${d.rate}s · range ${d.range} · speed ${d.speed} · price rises by ${d.step}`)}`}).join('')}${mute('C = club, F = runner, S = swarm, H = guard, R = orb, M = specialist, B = boss. Gold outlines mark your heroes. Cyan rings mean protection.')}</details>`,
+ intro?null:G?'pause':'settings');
+}
+function pause(){
+ dialog('pause','Paused',`${mute(`Stage ${G.stage} · ${G.kills} kills`)}
+ ${G.armed.map(s=>mute(`${CARDS[s.id].name} · ${TRIGGERS[CARDS[s.id].trigger]}`)).join('')}
+ ${btn('close','Resume','primary big')}${btn('help','How to play')}${btn('sound','Sound '+(save.sound?'on':'off'))}${AV.controls()}${DEVELOPMENT?btn('dev','Developer tools'):''}${btn('quit','Leave battle','danger')}`,null);
+}
+
+// Developer checks run on throwaway units and a temporary save, without any frame
+// of the live battle advancing or any recipe being drawn.
+function lab(){
+ if(!DEVELOPMENT)return [];
+ const oldG=G,oldSave=save,checks=[];
+ checking=true;
+ try{
+  save=fresh();save.mats=Object.keys(MAT);save.sound=false;ids.forEach(grant);
+  const record=(label,ok)=>checks.push({label,ok});
+  record('Rarity · each of '+ids.length+' cards once',ids.every(id=>Object.values(RARITY).filter(r=>r.cards.includes(id)).length===1)&&Object.values(RARITY).flatMap(r=>r.cards).length===ids.length);
+  for(const id of ids){
+   save.loadout=[...new Set([...required(id),'X',...START_MATS])].slice(0,4);
+   G=createBattle(1);
+   let passes=true;
+   for(const flip of [false,true]){
+    G.table=shape(id).map((v,i,a)=>flip?a[i+2-2*(i%3)]:v);
+    passes=passes&&matched()===id;
+    G.table[G.table.indexOf(null)]='X';
+    passes=passes&&matched()===id;
+   }
+   record('Recipe · '+CARDS[id].name,passes);
+  }
+  for(const id of ids.filter(id=>advanced(id)||elementalText(id))){
+   G=createBattle(1);G.hand=[{id,mult:1},null,null,null];
+   const friend=spawn('soldier','P'),target=spawn('grunt','E');
+   friend.x=PB+8;target.x=PB+62;
+   for(let i=1;i<3;i++)spawn('grunt','E').x=target.x+10*i;
+   const foes=enemies();for(const o of foes)o.hp=o.max=900;
+   play(0);
+   const hero=allies()[1],c=CARDS[id];let ok=false;
+   switch(id){
+    case 'flame':hit(hero,target);terrain(.5);ok=target.hp<900-hero.dmg;break;
+    case 'mage':hit(hero,target);ok=foes[1].hp<900;break;
+    case 'golem':hero.x=target.x;terrain(.05);ok=target.slow>0;break;
+    case 'arctic':hit(hero,target);ok=target.slow>0;break;
+    case 'bones':ok=allies().length===1+c.team.length;break;
+    case 'boneguard':harm(hero,20);ok=hero.max-hero.hp===20-hero.d.armor;break;
+    case 'sentinel':harm(friend,20);ok=friend.hp>friend.max-20;break;
+    case 'inferno':terrain(.5);ok=foes.every(f=>f.hp<900);break;
+    case 'wall':terrain(.05);ok=foes.every(f=>f.hp===900-c.power);break;
+    case 'nova':ok=foes.every(f=>f.freeze&&f.hp<900);break;
+    case 'ground':terrain(.05);ok=foes.every(f=>f.slow);break;
+    case 'stormbone':case 'crystal':ok=foes.every(f=>f.hp<900);break;
+    case 'grave':friend.hp=0;casualties();ok=allies().length===c.power;break;
+    case 'barrier':harm(friend,20);ok=G.barrier&&friend.hp>friend.max-20;break;
+    case 'berserker':hero.hp/=2;hit(hero,target);ok=900-target.hp>hero.dmg;break;
+    case 'guardian':harm(friend,20);ok=friend.hp>friend.max-20;break;
+    case 'necromancer':target.hp=0;casualties();ok=allies().some(o=>o.type==='shade');break;
+    case 'meteor':ok=foes.every(o=>o.hp===900-c.power);break;
+    case 'blizzard':ok=foes.every(o=>o.blizzard===c.power);break;
+    case 'rage':ok=friend.rage===c.power;break;
+    case 'chain':ok=foes.every(o=>o.hp<900)&&foes[1].hp>target.hp;break;
+    case 'prison':ok=G.triggers===1&&foes.every(o=>o.freeze===c.power);break;
+    case 'ambush':ok=G.triggers===1&&allies().filter(o=>o.type==='raider').length===c.power;break;
+    case 'curse':hit(target,friend);ok=G.triggers===1&&friend.max-friend.hp<target.dmg;break;
+   }
+   record('Effect · '+c.name,ok);
+  }
+
+  save.loadout=[...START_MATS];
+  for(const k in SKILLS)save.up[k]=1;
+  G=createBattle(1);
+  const test=(k,val)=>record('Skill · '+SKILLS[k][1],val);
+  test('basicHP',stats('soldier').hp>U.soldier.hp);
+  test('basicDmg',stats('soldier').dmg>U.soldier.dmg);
+  test('heroHP',stats('knight').hp>U.knight.hp);
+  test('heroDmg',stats('knight').dmg>U.knight.dmg);
+  test('start',G.gold>RULES.start);test('income',goldRate()>G.profile.rate);
+  const gold=G.gold;spawn('grunt','E').hp=0;casualties();test('bounty',G.gold-gold>G.profile.gold.grunt);
+  test('troops',unitPrice('soldier')<U.soldier.cost);
+  test('castle',G.pMax>RULES.hp);
+  const f=spawn('grunt','E');hit(f,null);test('guard',G.pMax-G.pHp<f.dmg);
+  G.table=shape('knight');G.table[0]='X';craftCard();
+  test('soul',G.hand[3]?.mult>1+RULES.soul/100);
+  test('discount',G.metrics.spent.cards<GOLD.knight+RULES.soulFee);
+
+ }finally{G=oldG;save=oldSave;checking=false}
+ return checks;
+}
+function labDialog(){
+ if(!DEVELOPMENT)return;
+ const checks=lab();
+ dialog('lab','Playtest checks',`<b>${checks.filter(r=>r.ok).length} / ${checks.length} passed</b>${mute('Separate test battle. Checks both directions with and without Soul, then tests advanced cards, new cards and all skills. No changes to your battle or collection.')}${checks.map(r=>`<div class="between">${r.label}<b class="${r.ok?'good':'need'}">${r.ok?'Pass':'Fail'}</b></div>`).join('')}`,'dev');
+}
+
+
+function allKits(){
+ const sets=[];
+ function add(list,rest){
+  if(list.length===4){sets.push(list);return}
+  rest.forEach((k,i)=>add([...list,k],rest.slice(i+1)));
+ }
+ add([],Object.keys(MAT));return sets;
+}
+function ledger(){
+ if(!DEVELOPMENT)return;
+ const rows=allKits().map(keys=>{
+  const all=craftables(keys,true);
+  return {keys,n:all.length,mine:craftables(keys).length,types:Object.keys(KIND).map(k=>all.filter(id=>CARDS[id].type===k).length)};
+ }).sort((a,b)=>a.n-b.n);
+ dialog('ledger',rows.length+' loadouts',`${mute('Sorted by total recipes at full ownership. M = monsters, S = spells, T = traps. Mine counts your owned recipes. Gold rows have the fewest choices.')}
+ ${mute(entries(MAT).map(([k,m])=>k+' '+m.name).join(' · '))}
+ <table class="ledger"><thead><tr><th>Kit</th><th>M</th><th>S</th><th>T</th><th>All</th><th>Mine</th></tr></thead><tbody>
+ ${rows.map(r=>`<tr class="${r.n===rows[0].n?'thin':''}"><td>${r.keys.join('')}</td>${r.types.map(n=>`<td>${n}</td>`).join('')}<td><b>${r.n}</b></td><td>${r.mine}</td></tr>`).join('')}</tbody></table>`,'dev');
+}
+
+
+function balanceTools(){
+ if(!DEVELOPMENT)return '';
+ const p=G?.profile||selectedProfile(),q=G?G.quickEnabled:save.quickEnabled!==false;
+ const trial=G?.map||pace(STAGES[stage-1],p);
+ const tuning=`${mute(`Stage ${trial.n} · First enemy at ${trial.first}s · waves every ${trial.interval}s · groups every ${trial.gap}s · movement ×${p.speed}.`)}
+ ${mute(`Castle HP ${trial.keep}. Income +${p.rate}/s before skills. +${p.gain}/s per upgrade for ${p.inc.join(' / ')} Gold. Kills ${p.gold.grunt} melee, ${p.gold.orb} ranged, ${p.gold.boss} boss.`)}
+ ${mute(p.reinforce?`Mixed groups and ranged splash. Reinforcements every ${p.reinforce}s after the final group. Defeat the boss for ×${p.breach} castle damage.`:'Original wave spacing and economy. No reinforcements or siege bonus.')}
+ ${mute('All profiles use the same Soldier, deck, loadout, skills, crafting costs and starting Gold.')}`;
+ if(G)return `<div class="tile"><b>${p.label} · Quick Craft ${q?'on':'off'}</b>${mute('Return to the lobby to change test settings.')}<details><summary>Balance values</summary>${tuning}</details></div>`;
+ return `<div class="balanceOptions"><b>Next battle</b>${entries(PROFILES).map(([k,v])=>`<button data-act="profile ${k}" aria-pressed="${v===p}">${v===p?'✓ ':''}${v.label}</button>`).join('')}
+ ${btn('quickToggle','Quick Craft · '+(q?'On':'Off'))}
+ <details><summary>Balance values</summary>${tuning}</details></div>`;
+}
+
+function developer(){
+ if(!DEVELOPMENT)return;
+ dialog('dev','Developer tools',`${btn('renderer','Renderer · '+(AV.classic?'Original':'Animated'))}${mute('Profile, Quick Craft and unlocks are saved. Speed lasts one battle.')}
+ ${!G?btn("mapTools","Campaign testing","primary"):""}${!G?btn("mpDebug","Multiplayer tests"):""}${balanceTools()}
+ <div class="actions">${btn('cheat cash','+1,000 Cash')}${btn('cheat gold','+2,000 Gold','',!G)}</div>
+ <div class="actions">${btn('cheat cards','Unlock all '+ids.length)}${btn('cheat stages','Unlock all stages')}</div>
+ <div class="actions">${btn('cheat advanced','Unlock '+ids.filter(advanced).length+' advanced')}${btn('lab','Test cards & skills')}</div>
+ <div class="actions">${btn('cheat mats','Unlock materials')}${btn('ledger','Compare '+allKits().length+' loadouts')}</div>
+ <div class="actions">${btn('cheat wave','Next wave','',!G||G.wave>=5)}${btn('cheat boss','Spawn boss','',!G)}</div>
+ ${G?`<div class="actions">${[.5,1,2,4].map(v=>btn('speed '+v,v+'×',G.speed===v?'primary':'')).join('')}</div>`:mute('Open Pause during battle for Gold, waves, boss and speed.')}
+ ${btn('hints','Hints '+(save.hints?'on':'off'))}
+ ${btn('metrics','Playtest metrics · '+(save.metrics?'on':'off'),save.metrics?'primary':'')}
+ ${save.metrics&&(G||save.lastReport)?`<details><summary>${G?'Current battle':'Last battle'} metrics</summary>${metricView(G?report():save.lastReport)}</details>`:''}${btn('reset','Reset progress','danger')}`,G?'pause':'settings');
+}
+function resetDialog(){
+ dialog('reset','Reset all progress?',`<p>This clears the full prototype’s saved Cash, skills, cards, stages and rewards${G?' and ends this fight':''}.</p>${btn('confirmReset','Erase progress','danger')}${btn(G?'pause':'settings','Cancel')}`,null);
+}
+
+function campaignTools(n=stage){
+ if(!DEVELOPMENT)return;
+ const s=STAGES[n-1];
+ dialog('campaignTools','Campaign testing',`
+ <div class="actions">${btn('cheat stages','Unlock all stages')}${btn('cheat worlds','Unlock all worlds')}</div>
+ ${mute('World unlocks open each starting stage. Direct selection opens just that stage. Overrides persist.')}
+ <select id="testStage" aria-label="Select stage">${STAGES.map(row=>`<option value="${row.n}" ${row===s?'selected':''}>${row.n}. ${row.name}${row.major?' · Boss':''}</option>`).join('')}</select>
+ ${btn('direct','Open selected stage','primary')}
+ <b>Set completion and best stars</b>
+ <div class="actions">${[0,1,2,3].map(i=>btn('setRating '+i,i?'★'.repeat(i):'Reset',(save.stars[s.id]||0)===i?'primary':'')).join('')}</div>
+ <b>Test world boss</b>
+ <div class="actions">${STAGES.filter(o=>o.major).map(o=>btn('direct '+o.n,''+o.n,'',!validKit())).join('')}</div>
+ ${mute('Boss tests start at wave five. Use a valid loadout. Test victories count. Editing ratings pays no rewards.')}
+ ${btn('resetMap','Reset campaign only','danger')}`,'dev');
+ $('testStage').onchange=e=>campaignTools(+e.target.value);
+}
+function results(){
+ const {win,cash,doubled,first,stars:score,checks,unlock}=G.result,s=G.map,up=STAGES[G.stage];
+ const news=unlock?(up.world!==s.world?worldFor(up).name+' unlocked':'Stage '+unlock+' unlocked'):win&&save.completed.length===STAGES.length?'Campaign cleared ✓':'';
+ dialog('results',win?'Stage completed':'Defeat',`<div class="tile">
+ <div class="between"><b>${s.n}. ${s.name}</b>${stars(score)}</div>
+ ${mute(`${G.t.toFixed(1)}s · ${Math.floor(Math.max(0,G.pHp)*100/G.pMax)}% HP · ${G.kills} kills · ${G.triggers} traps · ${G.bossKills?'Boss defeated':G.wave<5?'Before the boss wave':'Boss wave'}`)}
+ ${s.objectives.map((o,i)=>`<div class="${checks[i]?'good':'mute'}">${checks[i]?'✓':'○'} ${objectiveText(o)}</div>`).join('')}
+ ${first&&s.rewards.chest?`<b class="good">+${s.rewards.chest} story chest</b>`:''}
+ ${news?`<b>${news}</b>`:''}</div>
+ ${save.metrics?`<details id="playtest"><summary>Playtest metrics</summary>${metricView(report())}</details>`:''}
+ <div style="text-align:center;font-weight:800;font-size:26px;color:#059669">+<span id="earned">0</span> Cash</div>
+ ${mute(`Balance ${save.cash} Cash · Best ${save.stars[s.id]||0}/3 stars`)}
+ ${btn('ad double',doubled?'Cash doubled ✓':'▷ Double Cash · simulated ad','',doubled)}
+ ${win&&up?btn('leave next','Next Stage','big primary'):''}
+ <div class="actions">${btn('leave retry',win?'Replay Stage':'Retry Stage',win?'':'primary')}${btn('leave home','Return to Campaign')}</div>`,null);
+ const el=$('earned'),start=performance.now();
+ requestAnimationFrame(function count(t){if(!el.isConnected)return;const p=Math.min(1,Math.max(0,t-start)/550);el.textContent=Math.round(cash*(doubled?2:1)*p);if(p<1)requestAnimationFrame(count)});
+}
+
+function reveal(){
+ const loot=openChest();if(!loot)return;menu();
+ dialog('reward','Chest opened',`<div class="prize">🎁</div><h2 style="text-align:center">${loot}</h2>${btn('close','Collect','primary')}`,null);tone(740,.35);
+}
+function ad(kind,destination){
+ if(panel==='ad'||kind==='break'&&(!G?.result||panel!=='results'||destination==='next'&&(!G.result.win||!available(G.stage+1))))return;
+ const gap=kind==='break',double=kind==='double';
+ if(double&&(!G?.result||G.result.doubled))return;
+ const game=G;
+ dialog('ad',gap?'Between battles':'Rewarded ad',`<div class="tile" style="text-align:center;padding:28px 10px"><div class="heading">Offline simulation</div><h2 style="text-align:center">Battle Forge</h2><b id="seconds"></b></div>${gap?'':btn('cancelAd','Cancel without reward')}`,null);
+ let left=gap?2:ECON.adSeconds;$('seconds').textContent=left+'s';
+ adTimer=setInterval(()=>{
+  if(panel!=='ad'||G!==game)return clearInterval(adTimer);
+  $('seconds').textContent=--left+'s';if(left>0)return;
+  clearInterval(adTimer);closePanel();rollover();
+  if(gap){const st=G.stage;G=null;
+   if(destination==='home'){tab='battle';mode='Campaign';stage=frontier();menu(true)}
+   else startBattle(st+(destination==='next'?1:0));return;
+  }
+  if(double){if(!G.result.doubled){G.result.doubled=true;save.cash+=G.result.cash;store()}results();return}
+  if(kind==='cash'&&save.day.cashAds<ECON.adLimit){save.day.cashAds++;save.cash+=ECON.adCash;toast(`+${ECON.adCash} Cash`)}
+  if(kind==='chest'&&save.day.chestAds<ECON.chestLimit){save.day.chestAds++;save.chests++;store();reveal();return}
+  store();menu();
+ },1000);
+}
+
+
+const cv=$('cv'),ctx=cv.getContext('2d');let last=0,uiT=0;
+function resize(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0)}
+
+// More vertical room increases visible lane depth, never combat distance.
+function fitField(){
+ const f=cv.parentElement;if(!f.clientWidth||!f.clientHeight)return;
+ const prior=LANE[1]-LANE[0];
+ H=Math.min(450,Math.max(280,Math.floor(W*f.clientHeight/f.clientWidth)));
+ LANE[1]=H-42;
+ if(G&&prior!==LANE[1]-LANE[0])for(const u of G.units)u.y=LANE[0]+(u.y-LANE[0])*(LANE[1]-LANE[0])/prior;
+ const k=Math.min(f.clientWidth/W,f.clientHeight/H);
+ cv.style.width=W*k+'px';cv.style.height=H*k+'px';
+}
+const ro=new ResizeObserver(()=>{fitField();resize()});ro.observe(cv.parentElement);ro.observe(cv);
+// Scale the whole game to fill the window exactly.
+// Computer (wide window): a phone frame as tall as the window. Real phone (tall window): no frame, fill the screen.
+function fit(){const w=innerWidth,h=innerHeight,framed=w>h*.75,a=$('app'),bz=$('bezel');let k;
+  if(framed){const SW=400,SH=866,B=14,PW=SW+2*B,PH=SH+2*B;k=Math.min((w-24)/PW,(h-24)/PH);
+    const x=(w-PW*k)/2,y=(h-PH*k)/2;
+    Object.assign(a.style,{width:SW+'px',height:SH+'px',left:x+B*k+'px',top:y+B*k+'px'});
+    Object.assign(bz.style,{display:'block',left:x+'px',top:y+'px',width:PW*k+'px',height:PH*k+'px',borderRadius:52*k+'px'});
+  }else{k=Math.min(w/400,h/800);Object.assign(a.style,{width:w/k+'px',height:h/k+'px',left:'0',top:'0'});bz.style.display='none'}
+  a.style.transform=`scale(${k})`;document.body.classList.toggle('framed',framed);document.body.style.setProperty('--s',k);fitField();resize()}
+addEventListener('resize',fit);fit();
+
+function polygon(color,...p){
+ ctx.beginPath();for(let i=0;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();
+}
+function scenery(){
+ const t=G.map.theme,[land,grass,shade,deep,sand,water,sky]=PALETTE[t];
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,135);
+ ctx.beginPath();ctx.arc(295,57,19,0,7);ctx.fillStyle=t==='fire'?'#ff9944':'#fff8ce';ctx.fill();
+ for(const x of [34,124,210,365]){
+  const y=66+x%31;
+  polygon(shade,x-74,131,x-10,y,x+10,y,x+81,131);
+  if(t==='ice'||t==='fire')polygon(t==='ice'?'white':'#ff8334',x-10,y,x+10,y,x+32,y+18,x+8,y+11,x-4,y+26,x-13,y+13,x-30,y+17);
+ }
+ ctx.fillStyle=grass;ctx.fillRect(0,118,W,H-118);
+ polygon(land,0,125,90,110,230,129,340,108,W,120,W,H,0,H);
+ for(const x of [75,96,122,285,310,334]){
+  const y=128+x%11,h=25+x%22;
+  if(t==='ruins'){
+   ctx.fillStyle=deep;ctx.fillRect(x-6,y-h,12,h);ctx.fillRect(x-9,y-h,18,6);ctx.fillRect(x-9,y-5,18,5);
+   ctx.fillStyle='#b7b0c1';ctx.fillRect(x-5,y-h+6,5,h-11);
+  }else if(t==='gem'){
+   polygon(deep,x-9,y-2,x-12,y-h+11,x,y-h,x+10,y-h+11,x+7,y);
+   polygon(water,x-6,y-3,x-10,y-h+11,x,y-h,x+2,y-4);
+  }else if(t==='fire'){
+   polygon(deep,x-10,y,x-3,y-h+9,x+4,y-h,x+11,y);
+   polygon('#ffcf52',x-5,y,x,y-h+16,x+2,y);
+  }else{
+   ctx.fillStyle=deep;ctx.fillRect(x-2,y-15,4,15);
+   polygon(deep,x-14,y-6,x,y-h,x+14,y-6);
+   polygon(t==='ice'?'white':'#278859',x-11,y-15,x,y-h-4,x+11,y-15);
+  }
+ }
+ ctx.fillStyle=shade;for(let i=0;i<14;i++)ctx.fillRect((i*53)%W,122+(i*37)%(H-128),18,4);
+ ctx.fillStyle=PALETTE[t][9];ctx.fillRect(0,LANE[0]-12,W,LANE[1]-LANE[0]+24);
+ ctx.fillStyle=deep+'32';for(let i=0;i<22;i++)ctx.fillRect(15+(i*83)%364,LANE[0]+((i*47)%(LANE[1]-LANE[0])),7+(i*7)%13,2);
+ for(let i=0;i<22;i++){
+  const x=(i*113+G.t*8)%400,y=28+((i*19+G.t*(t==='fire'?-18:14))%107+107)%107;
+  ctx.fillStyle=t==='fire'?'#ff863d':t==='ice'?'white':sand;ctx.fillRect(x,y,i%2+2,3);
+ }
+}
+
+function castle(x,color,dark,hp,max,label){
+  ctx.fillStyle=dark;ctx.fillRect(x,98,48,176);ctx.fillStyle=color;ctx.fillRect(x+4,102,40,168);
+  for(let i=0;i<3;i++){ctx.fillStyle=dark;ctx.fillRect(x+i*18,86,12,14)}
+  ctx.fillStyle='#3b2412';ctx.fillRect(x+14,236,20,34);
+  const t=G.map.theme;
+  for(let i=0;i<2;i++){
+   ctx.fillStyle=dark;ctx.fillRect(x+10+i*22,123,6,17);
+   ctx.fillStyle=PALETTE[t][4];ctx.fillRect(x+11+i*22,125,4,9);
+   const a=x+6+i*36;
+   if(t==='fire'||t==='gem'||t==='ice')polygon(t==='fire'?'#ff9c2c':t==='gem'?'#54e6ff':'white',a-9,98,a,80,a+9,98);
+   if(t==='ruins'){ctx.fillStyle='#393754';ctx.fillRect(a-4,174,8,22);ctx.fillRect(a-7,180,14,5)}
+  }
+  bar(x-2,70,52,hp/max,color,7);ctx.fillStyle='#0f172a';ctx.font='700 11px system-ui';ctx.fillText(`${label} ${Math.max(0,Math.ceil(hp))}`,x+24,64,61);
+}
+function draw(now=performance.now()){AV.frame(now)}
+function drawOriginal(){
+  ctx.textAlign='center';
+  const theme=G.map.theme,palette=PALETTE[theme];scenery();
+  castle(8,'#2563eb','#1e3a8a',G.pHp,G.pMax,G.pvp&&isSquad()?'Team':'You');castle(W-56,palette[7],palette[8],G.eHp,G.eMax,'Enemy');
+  for(const z of G.zones){
+   ctx.fillStyle=z.kind==='wall'?'#ea580c77':'#38bdf899';
+   ctx.fillRect(z.x-z.radius,LANE[0]-12,2*z.radius,LANE[1]-LANE[0]+24)
+  }
+  for(const u of [...G.units].sort((a,b)=>a.y-b.y)){const isE=u.side==='E',r=u.tint?Math.max(7,u.d.r-(G.units.length>=14?2:0)):u.d.r+1;
+    ctx.fillStyle='#67452f48';ctx.beginPath();ctx.ellipse(u.x,u.y+r-1,r+1,4,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=u.tint||(u.freeze?'#0891b2':u.fire?'#ea580c':u.blizzard?'#0369a1':u.curse?'#86198f':u.rage?'#c2410c':u.slow?'#7c3aed':isE?(u.type==='boss'?palette[8]:palette[7]):(u.d.hero?'#1e40af':'#3b82f6'));
+    ctx.strokeStyle=u.tint&&(u.freeze||u.fire||u.slow||u.blizzard||u.curse||u.rage)?(u.freeze||u.blizzard?'#94edff':u.fire||u.rage?'#ff9248':'#bb90ff'):u.d.hero?'#f5b700':'rgba(0,0,0,.35)';ctx.lineWidth=u.d.hero?3:1.5;
+    ctx.beginPath();if(u.d.sq)ctx.rect(u.x-r,u.y-r,r*2,r*2);else ctx.arc(u.x,u.y,r,0,7);ctx.fill();ctx.stroke();
+    if(u.shield||shelter(u)){ctx.beginPath();ctx.arc(u.x,u.y,r+2.5,0,7);ctx.lineWidth=1.5;ctx.strokeStyle='#a5f3fc';ctx.stroke()}
+    if(isE&&u.type==='boss'&&G.map.major)polygon('#ffcf48',u.x-12,u.y-r,u.x-15,u.y-r-12,u.x-6,u.y-r-6,u.x,u.y-r-15,u.x+6,u.y-r-6,u.x+15,u.y-r-12,u.x+12,u.y-r);
+    if(u.d.lab){ctx.fillStyle='#fff';ctx.font=`800 ${r+2}px system-ui`;ctx.textBaseline='middle';ctx.fillText(u.d.lab,u.x,u.y+1);ctx.textBaseline='alphabetic'}
+    if(u.hp<u.max)bar(u.x-r,u.y-r-7,r*2,u.hp/u.max,u.tint?u.tint:isE?'#dc2626':'#2563eb',4);
+  }
+  ctx.fillStyle='#112748';ctx.font='bold 13px system-ui';
+  if(G.armed.length)ctx.fillText('◆ '+G.armed.map(s=>CARDS[s.id].name).slice(0,3).join(' · ')+(G.armed.length>3?' +'+(G.armed.length-3):''),200,155);
+
+  const patrol=G.wave===5&&Number.isFinite(G.nextPatrol);
+  if(!G.pvp&&(G.wave<5||patrol)){
+    const eta=Math.max(0,Math.ceil((patrol?G.nextPatrol:G.nextWave)-G.t));
+    const row=patrol?G.map.patrol[G.patrols%G.map.patrol.length]:G.map.waves[G.wave];
+    const label=patrol?'Reinforcements':G.wave===4?'BOSS':'Wave '+(G.wave+1);
+    const group=[['CHFS','melee'],['RM','ranged']].map(([tags,name])=>{const n=[...row].filter(c=>tags.includes(c)).length;return n?n+' '+name:''}).filter(Boolean).join(' · ');
+    ctx.fillStyle=G.wave===4?'#991b1b':'#163775';ctx.font='bold 14px system-ui';
+    ctx.fillText(label+' in '+eta+'s · '+group,200,19,345);
+  }
+  if(G.pvp&&isSquad())teamHUD();else if(G.pvp){ctx.fillStyle=G.ot?'#a43112':'#193657';ctx.font='bold 14px system-ui';ctx.fillText(G.ot?'Overtime · +'+MP.seat.rules.extra+' Gold/s':modeName(MP.seat.mode)+' Battle',200,19)}
+  for(const f of G.fx){
+    if(['cast','swing','special'].includes(f.k))continue;
+    if(f.k==='text'){ctx.font='800 12px system-ui';ctx.strokeStyle='#172554';ctx.lineWidth=2;ctx.fillStyle=f.c;const y=f.y-(.8-f.t)*30;ctx.strokeText(f.s,f.x,y);ctx.fillText(f.s,f.x,y);continue}
+    if(f.k==='aura'){ctx.strokeStyle='#bbf7d0';ctx.lineWidth=3;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(1-f.t/.46),0,7);ctx.stroke();continue}
+    if(f.k==='bolt'){ctx.strokeStyle='#facc15';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(f.x+6,0);ctx.lineTo(f.x-8,f.y*.4);ctx.lineTo(f.x+8,f.y*.65);ctx.lineTo(f.x,f.y);ctx.stroke();continue}
+    if(f.k==='ring'){ctx.strokeStyle='rgba(147,51,234,'+(f.t*4)+')';ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,30*(1-f.t*2),0,7);ctx.stroke();continue}
+    if(f.k==='shot'){ctx.strokeStyle=f.c;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(f.x1,f.y1);ctx.lineTo(f.x2,f.y2);ctx.stroke()}
+    else{const y=f.y-(1-f.t)*24;ctx.fillStyle='#f5b700';ctx.strokeStyle='#b98700';ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x-9,y-4,6,0,7);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#713f12';ctx.font='800 12px system-ui';ctx.fillText(f.s,f.x+7,y)}}
+  if(G.flash){ctx.fillStyle=G.flash.c.replace('A',Math.min(.5,G.flash.t*1.2));ctx.fillRect(0,0,W,H)}
+  if(G.banner){ctx.fillStyle='rgba(15,23,42,.72)';ctx.fillRect(W/2-100,22,200,36);ctx.fillStyle=G.banner.s==='BOSS!'?'#fca5a5':'#fff';ctx.font='800 17px system-ui';ctx.fillText(G.banner.s,W/2,47,192)}
+  if(G.paused&&panel==='pause'){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='800 26px system-ui';ctx.fillText('Paused',W/2,H/2)}
+}
+function bar(x,y,w,p,c,h){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(x,y,w,h);ctx.fillStyle=c;ctx.fillRect(x,y,w*Math.max(0,p),h)}
+
+
+
+function symbol(k){
+ return `<svg viewBox="0 0 24 24" class="symbol" aria-hidden="true"><path d="${MAT[k].path}" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>`;
+}
+
+function startBattle(st){
+ if(!available(st)||!validKit())return;
+ initSound();closePanel();stage=st;G=createBattle(st);mountField();
+ if(st===1&&save.tutorial)help(true);
+}
+function mountField(){
+ cancelInput();
+ $('b-table').innerHTML=G.table.map((_,i)=>`<button class="cell" data-cell="${i}" aria-label="Table cell ${i+1}"></button>`).join('');
+ $('b-palette').innerHTML=G.loadout.map(k=>[k,MAT[k]]).map(([k,m])=>`<button class="mat" data-mat="${k}" style="background:${m.color}">${symbol(k)}${m.name}</button>`).join('');
+ show('s-battle');fitField();resize();AV.begin();updateUI();last=performance.now();
+}
+function updateUI(){
+ if(!G||G.over)return;
+ $('b-title').textContent=G.pvp?mpTitle():`Stage ${G.stage} · ${G.wave?G.wave===5?(G.bossKills?'Siege':'Boss'):'Wave '+G.wave+'/5':'Ready'} · ${G.kills} kills${G.speed!==1?' · '+G.speed+'×':''}`;
+ $('b-gold').textContent=Math.floor(G.gold);$('b-rate').textContent=`Gold +${goldRate()+(G.ot?MP.seat.rules.extra:0)}/s`;
+ const inc=G.profile.inc[G.inc];
+ const offer=inc?`Income +${G.profile.gain} <span class="coin s"></span>${inc}`:'Income max';
+ if($('b-inc').dataset.offer!==offer){
+  $('b-inc').dataset.offer=offer;$('b-inc').innerHTML=offer;
+  $('b-inc').setAttribute('aria-label',inc?`Income +${G.profile.gain} per second · ${inc} Gold`:'Income max');
+ }$('b-inc').disabled=!inc||G.gold<inc;
+ BASIC.forEach(k=>{$('price-'+k).textContent=unitPrice(k);$('price-'+k).closest('button').disabled=G.gold<unitPrice(k)});
+ const handStatus=G.armed.length?`◆ ${G.armed.length} armed`:`${G.hand.filter(Boolean).length}/4`;
+ const activeCD=Object.keys(G.cooldowns||{}).map(id=>({id,left:cooldownRemaining(id)})).filter(c=>CARDS[c.id]&&c.left>1e-8).sort((a,b)=>a.left-b.left);
+ const cdText=c=>`${CARDS[c.id].name} ${Math.ceil(c.left-1e-8)}s`;
+ const status=$('b-armed');
+ status.textContent=handStatus+(activeCD.length?` · CD ${cdText(activeCD[0])}${activeCD.length>1?' +'+(activeCD.length-1):''}`:'');
+ status.title=[handStatus,...activeCD.map(cdText)].join(' · ');
+ const hand=JSON.stringify(G.hand);
+ if(hand!==G.handKey){
+  G.handKey=hand;
+  $('b-hand').innerHTML=G.hand.map((s,i)=>{
+   if(!s)return btn('book','＋<br>Empty','slot empty');
+   const c=CARDS[s.id];
+   return btn('play '+i,`${glyph(c)}<b>${c.name}</b><span class="type">${s.mult>1?'✦ +'+soulPct()+'%':KIND[c.type]}</span><span class="cooldown-mask" hidden aria-hidden="true"><span></span></span>`,`slot ${c.name.length>9?'long-name ':''}${c.type}${s.mult>1?' enhanced':''}`);
+  }).join('');G.lastSlot=-1;
+ }
+ renderCooldowns();
+ renderForge();
+}
+
+// Do not rebuild hand buttons on countdown ticks: update only the overlay and state.
+function renderCooldowns(){
+ G.hand.forEach((slot,i)=>{
+  if(!slot)return;
+  const button=$('b-hand').children[i],mask=button?.querySelector('.cooldown-mask');
+  if(!mask)return;
+  const pending=G.pvp&&pendingPlay(slot.id);
+  const left=cooldownRemaining(slot.id),cooling=left>1e-8,seconds=Math.ceil(Math.max(0,left-1e-8));
+  button.disabled=!!pending||cooling||!!G.waiting;
+  button.classList.toggle('cooling',cooling||!!pending);
+  mask.hidden=!cooling&&!pending;
+  if(!mask.hidden){
+   mask.style.setProperty('--cooldown-fill',Math.min(100,100*left/COOLDOWN[slot.id])+'%');
+   mask.firstElementChild.textContent=pending&&!cooling?'…':seconds+'s';
+  }
+  const label=CARDS[slot.id].name+(cooling?' · Ready in '+seconds+'s':pending?' · Deploying':' · Ready to play');
+  if(button.getAttribute('aria-label')!==label){button.setAttribute('aria-label',label);button.title=label}
+ })
+}
+function renderForge(){
+ const id=matched(),soul=G.table.includes('X'),full=!G.hand.includes(null);
+ try{AV.ui(id,soul)}catch{}
+ const pin=save.hints&&canHint(G.pin)?G.pin:null,ghost=shape(!id?pin:null);
+ const price=id?cardCost(id):0,short=Math.max(0,price-Math.floor(G.gold));
+ for(const b of $('b-table').children){
+  const i=+b.dataset.cell,m=G.table[i],g=ghost[i],key=m||g&&('hint-'+g)||'empty';
+  if(b.dataset.content===key)continue;
+  b.dataset.content=key;b.innerHTML=m||g?symbol(m||g):'';
+  b.style.background=m?MAT[m].color:(g?'#fff6e3':'');
+  b.style.borderColor=g&&!m?MAT[g].color:'transparent';
+  b.style.color=g&&!m?MAT[g].color:'white';
+  b.classList.toggle('ghost',!!g&&!m);
+  b.setAttribute('aria-label',`Cell ${i+1} · ${m?MAT[m].name:g?'Hint '+MAT[g].name:'Empty'}`);
+ }
+ $('b-table').classList.toggle('valid',!!id);
+
+ const box=$('b-info'),craft=$('b-launch'),c=CARDS[id];
+ const source=G.quick&&G.quick!==id?`Uses ${CARDS[G.quick].name} charge`:'';
+ let msg;
+ if(c){
+  const status=full?'Play a card':short?`Need ${short} more Gold`:G.quick?'Quick Craft':'Ready';
+  msg=`<span class="tag ${c.type}">${KIND[c.type]}</span><b class="${full||short?'need':'good'}">${status}</b>${source?mute(source):''}`;
+ }else if(pin)msg=`<span class="mute">Hint</span><b>${CARDS[pin].name}</b>${mini(CARDS[pin].recipe)}<b>${cardCost(pin)} Gold</b>`;
+ else if(G.table.some(Boolean))msg=`${soul?`<span class="boost">✦ +${soulPct()}%</span>`:''}<b>No match yet</b>${mute(source||'Tap to remove or drag to move')}`;
+ else msg=`<b>Drag to craft</b>${mute(!G.loadout.includes('X')?'Match a recipe': 'Soul adds '+RULES.soulFee+' Gold for +'+soulPct()+'%')}`;
+ if(box.dataset.html!==msg){box.innerHTML=msg;box.dataset.html=msg}
+ box.classList.toggle('ready',!!id);
+ craft.disabled=!c||full||short>0;
+ craft.classList.toggle('matched',!!c);
+ craft.classList.toggle('long-name',c?.name.length>9);
+ const label=c?`<span class="craft-title">${glyph(c)} Craft</span><b>${c.name}</b>${soul?`<span class="power">✦ +${soulPct()}%</span>`:''}<span class="total">${price} Gold</span>${full?'<small>Slots full</small>':''}`:'Craft';
+ if(craft.dataset.html!==label){craft.innerHTML=label;craft.dataset.html=label}
+ renderRecent();
+}
+
+// Quick Craft fills an empty board on primary pointerdown. It never spends
+// a charge or Gold until Craft. No Quick Craft gesture state or pointer capture.
+// Keep a bounded local trace for real-device reports (no network or save writes).
+const quickInputLog=[];
+let quickStateKey='';
+function quickState(){
+ return G?{time:+G.t.toFixed(2),mode:G.pvp?'pvp':'campaign',stage:G.stage,quick:G.quick,
+  board:[...G.table],recent:G.recent.map(r=>[r.id,r.ready]),drag:drag?.mat||null,
+  panel,paused:!!G.paused,over:!!G.over,waiting:!!G.waiting}:null
+}
+function traceQuick(type,extra={}){
+ quickInputLog.push({ms:Math.round(performance.now()),type,...extra,state:quickState()});
+ if(quickInputLog.length>120)quickInputLog.shift()
+}
+window.quickCraftTrace=()=>({version:'quick-hit-v3',current:quickState(),events:quickInputLog.slice()});
+function traceQuickState(){
+ if(!G)return;
+ const key=JSON.stringify([G.quick,G.table,G.recent]);
+ if(key!==quickStateKey){quickStateKey=key;traceQuick('board-state')}
+}
+function quickTarget(e){return e.target instanceof Element?e.target.closest('#b-recent button[data-recipe-id]'):null}
+function withinRect(r,x,y){return r.width>0&&r.height>0&&x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom}
+function quickButtonAt(x,y){
+ const rail=$('b-recent');
+ if(!withinRect(rail.getBoundingClientRect(),x,y))return null;
+ return [...rail.querySelectorAll('button[data-recipe-id]')].find(b=>withinRect(b.getBoundingClientRect(),x,y))||null
+}
+// A hit on the rail (or its non-interactive parent) may miss the button in
+// a scaled/composited viewport. Use visible button geometry, never a guessed
+// recipe or a click through another control/modal. Real gaps remain inert.
+function resolveQuickPress(e){
+ const rail=$('b-recent'),hit=document.elementFromPoint(e.clientX,e.clientY);
+ const b=quickButtonAt(e.clientX,e.clientY);
+ if(!b||!hit)return null;
+ if(hit.closest('button')&&hit.closest('button')!==b)return null;
+ if(hit.closest('#sheet')||hit.closest('#b-table,#b-palette,#b-hand'))return null;
+ if(hit===rail||rail.contains(hit)||hit.contains(rail)||hit===rail.parentElement)return b;
+ return null
+}
+function quickNode(el){return el instanceof Element?{tag:el.tagName,id:el.id||null,classes:el.getAttribute('class'),recipe:el.closest('button[data-recipe-id]')?.dataset.recipeId||null}:null}
+function quickRect(el){const r=el.getBoundingClientRect();return {x:+r.x.toFixed(1),y:+r.y.toFixed(1),w:+r.width.toFixed(1),h:+r.height.toFixed(1)}}
+function traceQuickPointer(e){
+ const rail=$('b-recent'),r=rail.getBoundingClientRect();
+ if(!G||!r.width||!r.height||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+ const hit=document.elementFromPoint(e.clientX,e.clientY);
+ traceQuick(e.type,{recipe:quickTarget(e)?.dataset.recipeId||null,hit:hit?.closest('button')?.dataset.recipeId||hit?.id||hit?.tagName||null,
+  pointer:e.pointerType,primary:e.isPrimary,x:Math.round(e.clientX),y:Math.round(e.clientY),disabled:!!quickTarget(e)?.disabled,
+  ...(e.type==='pointerdown'?{targetNode:quickNode(e.target),hitNode:quickNode(hit),geometryRecipe:quickButtonAt(e.clientX,e.clientY)?.dataset.recipeId||null,
+   rail:quickRect(rail),buttons:[...rail.querySelectorAll('button[data-recipe-id]')].map(b=>({id:b.dataset.recipeId,disabled:b.disabled,...quickRect(b)}))}: {})})
+}
+window.addEventListener('error',e=>{if(G)traceQuick('script-error',{message:e.message||'unknown'})});
+window.addEventListener('unhandledrejection',e=>{if(G)traceQuick('rejection',{message:String(e.reason)})});
+function renderRecent(){
+ const rail=$('b-recent'),key=JSON.stringify([G.quickEnabled,G.quick,G.recent]);
+ traceQuickState();
+ if(G.recentKey===key)return;
+ G.recentKey=key;
+ if(!G.quickEnabled||!G.recent.length){
+  rail.innerHTML=G.quickEnabled?'<span class="mute">Craft manually to earn<br>Quick Craft charges</span>':'<span class="off">Quick Craft off</span>';
+  return
+ }
+ const buttons=new Map();
+ for(const child of [...rail.children]){
+  const id=child.dataset.recipeId;
+  if(G.recent.some(r=>r.id===id))buttons.set(id,child);
+  else child.remove()
+ }
+ G.recent.forEach(({id,ready},index)=>{
+  const card=CARDS[id];
+  let b=buttons.get(id);
+  if(!b){
+   b=document.createElement('button');b.type='button';b.dataset.recipeId=id;b.dataset.act='quick '+id;
+   b.className=`quick ${card.name.length>9?'long-name ':''}${card.type}`;
+   b.innerHTML=`<span class="qtop">${glyph(card)}<span class="charge"><svg viewBox="0 0 12 16" aria-hidden="true"><path fill="currentColor" d="M7 0 0 9h5l-1 7 8-10H7Z"/></svg>0</span></span>${card.name}`;
+   rail.append(b)
+  }
+  if(rail.children[index]!==b)rail.insertBefore(b,rail.children[index]);
+  b.classList.toggle('on',id===G.quick);
+  b.disabled=!ready;
+  const count=b.querySelector('.charge').lastChild;
+  count.nodeValue=ready?'1':'0';
+  b.title=`Quick Craft · ${card.name} · ${ready?'1 charge':'Used · craft manually to recharge'}`;
+  b.setAttribute('aria-label',b.title)
+ })
+}
+
+// One synchronous activation path for mouse, touch and pen. A release or
+// lost pointer capture cannot leave Quick Craft locked. Native keyboard/AT
+// clicks are supported, but pointer-generated clicks are never a second action.
+function activateQuick(b,source){
+ const id=b.dataset.recipeId;
+ if(!live()||panel||b.disabled){traceQuick('input-blocked',{recipe:id,source,disabled:b.disabled});return}
+ const reason=quickBlock(id),before=G.table.join(',');
+ traceQuick('activate',{recipe:id,source,reason});
+ try{action('quick',id)}catch(error){traceQuick('activation-error',{recipe:id,message:String(error)});throw error}
+ traceQuick('activation-result',{recipe:id,source,filled:G.quick===id&&G.table.join(',')!==before,
+  feedback:$('toast').style.display==='block'?$('toast').textContent:''});
+}
+function bindRecent(rail){
+ // Pointer activation is centralized in the window capture handler below.
+ rail.addEventListener('click',e=>{
+  const b=quickTarget(e);
+  if(!b)return;
+  e.stopPropagation();
+  if(e.detail===0&&!e.pointerType)activateQuick(b,'keyboard-click');
+  else traceQuick('compat-click-ignored',{recipe:b.dataset.recipeId,detail:e.detail})
+ });
+}
+bindRecent($('b-recent'));
+
+function cancelDrag(){
+ if(!drag)return;
+ const d=drag;drag=null;
+ d.el.remove();d.hot?.classList.remove('hot');
+ // Release a surviving explicit capture when a gesture is aborted.
+ try{if(d.capture?.hasPointerCapture(d.pointer))d.capture.releasePointerCapture(d.pointer)}catch{}
+}
+function cancelInput(){cancelDrag();pressed=null}
+// Include gaps and the rim in the drop area. A single drag is a single placement.
+function targetCell(x,y){
+ const rect=$('b-table').getBoundingClientRect();
+ if(x<rect.left||x>=rect.right||y<rect.top||y>=rect.bottom)return null;
+ return $('b-table').children[3*Math.floor((y-rect.top)*3/rect.height)+Math.floor((x-rect.left)*3/rect.width)];
+}
+function dragStart(e,mat,fromCell){
+ if(!live()||drag||!e.isPrimary||e.button!==0)return;
+ AV.play(mat,.24,1.12);e.preventDefault();
+ try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
+ const el=document.createElement('div');el.className='drag';el.innerHTML=symbol(mat);el.hidden=true;el.style.background=MAT[mat].color;document.body.append(el);
+ drag={mat,fromCell,el,start:G.metrics.elapsed,x0:e.clientX,y0:e.clientY,moved:false,pointer:e.pointerId,capture:e.currentTarget};
+ activity();
+}
+function dragMove(e){
+ if(!drag||e.pointerId!==drag.pointer)return;
+ if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>5){drag.moved=true;AV.play('pick',.17)}
+ drag.el.hidden=!drag.moved;drag.el.style.left=e.clientX+'px';drag.el.style.top=e.clientY+'px';
+ const hot=targetCell(e.clientX,e.clientY);
+ if(hot!==drag.hot){drag.hot?.classList.remove('hot');drag.hot=hot;hot?.classList.add('hot')}
+}
+function dragEnd(e){
+ if(!drag||e.pointerId!==drag.pointer)return;
+ dragMove(e);const d=drag;cancelDrag();if(!live())return;
+ if(d.fromCell!==null&&(!d.moved||!d.hot))AV.play('remove',.23);
+ if(!d.moved){
+  if(d.fromCell!==null)G.pvp?mpInput('remove',null,d.fromCell):removeCell(d.fromCell);
+  else if(d.mat==='X')toast(`One Soul · +${RULES.soulFee} Gold for +${soulPct()}%`);
+ }else if(d.hot){
+  const i=+d.hot.dataset.cell;
+  if(i!==d.fromCell){
+   if(G.pvp?mpInput('place',d.mat,i,d.fromCell):place(d.mat,i,d.fromCell,d.start))AV.play(d.mat,.42,.9,2);
+   else{AV.play('invalid');toast('One Soul per card')}
+  }
+ }else if(d.fromCell!==null)G.pvp?mpInput('remove',null,d.fromCell):removeCell(d.fromCell);
+ activity();updateUI();
+}
+$('b-palette').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-mat]');if(b)dragStart(e,b.dataset.mat,null)});
+$('b-table').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-cell]');if(!b)return;const i=+b.dataset.cell;if(G.table[i])dragStart(e,G.table[i],i)});
+window.addEventListener('pointermove',dragMove);window.addEventListener('pointerup',dragEnd);
+for(const node of [$('b-palette'),$('b-table')])node.addEventListener('lostpointercapture',e=>{
+ const gesture=drag;
+ if(gesture?.pointer===e.pointerId)setTimeout(()=>{if(drag===gesture)cancelDrag()},0);
+});
+window.addEventListener('pointercancel',e=>{if(!drag||e.pointerId===drag.pointer)cancelDrag()});window.addEventListener('blur',cancelDrag);
+function loop(now){
+ const dt=Math.max(0,Math.min(.15,(now-last)/1000));last=now;
+ if(G&&!G.over){
+  if(G.pvp)interpolate(now,dt);else if(live()){
+   // Same discrete clock for touch, mouse and accelerated playtests.
+   G.pending+=dt*G.speed;
+   while(G.pending>=RULES.tick&&!G.over){G.pending-=RULES.tick;update(RULES.tick)}
+  }
+  draw(now);uiT-=dt;if(uiT<=0){uiT=.1;updateUI()}
+ }
+ requestAnimationFrame(loop);
+}
+
+
+
+function action(a,k){
+ if(!DEVELOPMENT&&['dev','renderer','mapTools','direct','setRating','resetMap','mapToolsBack','clearMap','ledger','lab','metrics','profile','quickToggle','speed','cheat','mpTest','mpTeamTest','mpRefresh','mpDebug','mpDrop'].includes(a))return;
+ if(a==='clear'&&live())AV.play('clear',.25);
+ if(a==='renderer'){AV.classic=!AV.classic;developer();return}
+ if(DEVELOPMENT&&MP.seat&&a==='settings'){mpDiagnostics();return}
+ if(mpAction(a,k))return;
+ rollover();
+ switch(a){
+ case 'inspect':inspect(k);return;
+ case 'browse':browseOwned();return;
+ case 'cardType':if(G)return;filters.cards.type=k==='all'?[]:[k];menu();return;
+ case 'clearMat':if(G)return;filters.cards.mat=[];menu();return;
+ case 'filter':filterDialog();return;
+ case 'applyFilters':filters[tab]=draft;closePanel();menu(true);return;
+ case 'resetFilters':Object.assign(filters[tab],{mat:[],type:[],tier:''});closePanel();menu(true);return;
+
+ case 'scope':filters[tab].all=k==='1';menu(true);return;
+ case 'fold':setFold(k);return;
+ case 'equipped':case 'matFilter':case 'typeFilter':case 'tierFilter':changeChoice(a,k);return;
+ case 'cycle':{
+  const list=matches('recipes');
+  inspect(list[(list.indexOf(detailId)+Number(k)+list.length)%list.length],'recipes');return;
+ }
+ case 'mirror':$('box').querySelector('.studyGrid').classList.toggle('reflected');return;
+ case 'hidePattern':{
+  const hidden=$('box').querySelector('.studyGrid').classList.toggle('covered');
+  $('box').querySelector('[data-act="hidePattern"]').textContent=hidden?'Show pattern':'Hide pattern';return;
+ }
+ case 'related':
+  if(G||!ingredients.includes(k))return;
+  closePanel();filters.cards={...filters.cards,mat:[k],type:[],tier:''};tab='cards';inventoryTab='cards';menu(true);return;
+ case 'pack':packPanel(k);return;
+ case 'purchasePack':{
+  if(panel!=='pack')return;
+  const q=buyPack(k);if(q){menu();packReward(q)}return;
+ }
+ case 'viewMaterials':closePanel();inventoryTab='materials';tab='cards';menu(true);return;
+ case 'inventory':if(panel)closePanel();inventoryTab=k;tab='cards';menu(true);return;
+ case 'loadout':
+  if(G||!['0','1'].includes(k)||save.kitIndex===+k)return;
+  [save.loadout,save.reserve]=[save.reserve,save.loadout];save.kitIndex=+k;break;
+ case 'material':materialAction(k);break;
+ case 'compatible':if(!G)compatibleDialog();return;
+ case 'selectSkill':selectedSkill=k;menu();return;
+ case 'tab':tab=k;if(k==='battle')mode='Campaign';menu(true);return;
+ case 'mode':mode=k;menu(true);return;
+ case 'worlds':chooseWorld();return;
+ case 'jump':closePanel();centerMap(+k);return;
+ case 'backToStage':stageInfo(stage);return;
+ case 'stage':stageInfo(+k);return;
+ case 'start':if(panel==='stageInfo')startBattle(stage);return;
+ case 'mapTools':if(!G&&panel==='dev')campaignTools();return;
+ case 'direct':{
+  if(G||panel!=='campaignTools')return;
+  const n=+(k||$('testStage').value),s=STAGES[n-1];if(!s)return;
+  if(!save.opened.includes(s.id))save.opened.push(s.id);
+  store();tab='battle';mode='Campaign';menu(true);centerMap(n);
+  if(k&&validKit()){startBattle(n);G.wave=4;G.nextWave=.5}
+  else stageInfo(n);
+  return;
+ }
+ case 'setRating':{
+  if(G||panel!=='campaignTools'||!['0','1','2','3'].includes(k))return;
+  const n=+$('testStage').value,id=STAGES[n-1].id;
+  save.completed=save.completed.filter(x=>x!==id);delete save.stars[id];
+  if(+k){save.completed.push(id);save.stars[id]=+k;if(!save.awarded.includes(id))save.awarded.push(id)}
+  store();menu();campaignTools(n);return;
+ }
+ case 'resetMap':if(panel==='campaignTools')dialog('resetMap','Reset campaign?',mute('Clears stage access, ratings and overrides. Keeps your collection, Cash, skills, rewards and first-clear chest history.')+btn('clearMap','Reset campaign','danger')+btn('mapToolsBack','Cancel'),null);return;
+ case 'mapToolsBack':if(panel==='resetMap')campaignTools();return;
+ case 'clearMap':
+  if(panel!=='resetMap'||G)return;
+  Object.assign(save,{completed:[],stars:{},freeStages:false,freeWorlds:false,opened:[]});stage=1;mode='Campaign';tab='battle';store();closePanel();menu(true);toast('Campaign reset');return;
+ case 'go':save.tutorial=false;store();closePanel();return;
+ case 'help':help();return;
+ case 'pause':pause();return;
+ case 'settings':settings();return;
+ case 'close':closePanel();return;
+ case 'quit':dialog('quit','Leave this battle?',`No battle Cash will be awarded.${btn('abandon','Leave','danger')}${btn('pause','Stay')}`,null);return;
+ case 'abandon':G=null;closePanel();tab='battle';menu(true);return;
+ case 'ledger':if(panel==='dev')ledger();return;
+ case 'lab':if(panel==='dev')labDialog();return;
+ case 'dev':developer();return;
+ case 'reset':resetDialog();return;
+ case 'confirmReset':filters={cards:emptyFilters(),recipes:emptyFilters()};save=fresh();mode='Campaign';stage=1;selectedSkill='basicHP';inventoryTab='cards';tab='battle';G=null;closePanel();store();menu(true);toast('Progress reset');return;
+ case 'theme':save.theme=({auto:'dark',dark:'light',light:'auto'})[save.theme];store();menu();settings();return;
+ case 'metrics':case 'sound':case 'hints':
+  save[a]=!save[a];AV.apply();if(a==='hints'&&!save.hints&&G)G.pin=null;if(save.sound){initSound();tone()}
+  store();if(panel==='dev')developer();else if(G)pause();else settings();return;
+ case 'profile':
+  if(!G&&panel==='dev'&&Object.hasOwn(PROFILES,k)){save.profile=k;store();developer()}return;
+ case 'quickToggle':
+  if(!G&&panel==='dev'){save.quickEnabled=save.quickEnabled===false;store();developer()}return;
+ case 'speed':G.speed=+k;developer();return;
+ case 'cheat':
+  if(panel!=='dev'&&panel!=='campaignTools')return;
+  if(k==='worlds')save.freeWorlds=true;
+  if(k==='cash')save.cash+=1000;
+  if(k==='mats')save.mats=Object.keys(MAT);
+  if(k==='cards')ids.forEach(grant);
+  if(k==='advanced')ids.filter(advanced).forEach(grant);
+  if(k==='stages')save.freeStages=true;
+  if(k==='gold')G.gold+=2000;
+  if(k==='wave')wave();
+  if(k==='boss')spawn('boss','E');
+  store();if(!G)menu();else updateUI();if(panel==='campaignTools')campaignTools();else developer();toast('Applied · '+k,!!G);return;
+ case 'gift':if(!save.day.gift){save.day.gift=true;save.cash+=ECON.daily;toast(`+${ECON.daily} Cash`)}break;
+ case 'quests':quests();return;
+ case 'claim':{
+  const [,goal,reward]=ECON.quests[k],d=save.day;
+  if(d[k]>=goal&&!d.claimed.includes(k)){save.cash+=reward;d.claimed.push(k);store();menu();toast('+'+reward+' Cash')}
+  quests();return;
+ }
+ case 'chest':reveal();return;
+ case 'ad':ad(k);return;
+ case 'cancelAd':clearInterval(adTimer);closePanel();if(G)results();else menu();return;
+ case 'leave':ad('break',k);return;
+ case 'deck':if(!G&&Number.isInteger(+k)&&save.decks[+k])save.active=+k;break;
+ case 'pick':{
+  if(G||!owned(k))return;const i=deck().indexOf(k);
+  if(i>=0)deck().splice(i,1);else if(deck().length<4)deck().push(k);if(panel==='inspect')closePanel();break;
+ }
+ case 'buy':
+  if(!buyCard(k))return;
+  menu();
+  if(panel==='inspect')inspect(k,'cards');
+  toast('Unlocked '+CARDS[k].name+' + recipe');return;
+ case 'train':if(train(k))toast(SKILLS[k][1]+' · Level '+rank(k));break;
+ case 'book':G.metrics.books++;activity();dialog('book','Recipes',recipes(true));return;
+ case 'quick':quickCraft(k);updateUI();return;
+ case 'pin':
+  if(!save.hints||!canHint(k))return;
+  G.pin=G.pin===k?null:k;if(G.pin)G.metrics.hints++;
+  activity();if(panel==='book')closePanel();updateUI();return;
+ case 'clear':clearTable();G.pin=null;updateUI();return;
+ case 'craft':craftCard();updateUI();return;
+ case 'unit':recruit(k);updateUI();return;
+ case 'play':play(+k);updateUI();return;
+ case 'income':income();updateUI();return;
+ default:return;
+ }
+ store();menu();
+}
+// Mobile browsers may suppress a compatibility click just after a drag.
+let pressed=null;
+// A Recipes tap opens the book on pointerup. Its synthetic click may land on
+// a newly visible Hint button, especially on short screens.
+let battleTouch=false;
+window.addEventListener('pointerdown',e=>{
+ battleTouch=e.pointerType==='touch'&&!!e.target.closest('#s-battle');
+ traceQuickPointer(e);
+ // The forge supports one primary gesture at a time. Recover a missing
+ // release before processing the new press, even if it comes after a drag.
+ if(!e.isPrimary||e.button!==0)return;
+ if(drag||pressed)cancelInput();
+ if(!live()||panel)return;
+ const b=resolveQuickPress(e);
+ if(!b)return;
+ // Single path for direct hits and a missed DOM hit within a real button.
+ // No pointerup dependency, no duplicate activation, no action through a modal.
+ const source=quickTarget(e)===b?'pointerdown':'geometry-recovery';
+ e.preventDefault();e.stopPropagation();activateQuick(b,source)
+},true);
+for(const type of ['pointerup','pointercancel','click'])window.addEventListener(type,traceQuickPointer,true);
+$('s-battle').addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'&&e.isPrimary&&!drag&&!panel){
+  const b=e.target.closest('button[data-act]');
+  pressed=b&&!b.disabled?{b,x:e.clientX,y:e.clientY,id:e.pointerId}:null;
+ }
+});
+window.addEventListener('pointercancel',()=>pressed=null);
+window.addEventListener('pointerup',e=>{
+ if(!pressed||pressed.id!==e.pointerId)return;
+ const {b,x,y}=pressed;pressed=null;
+ if(!drag&&live()&&!panel&&b.isConnected&&!b.disabled&&Math.hypot(e.clientX-x,e.clientY-y)<14){
+  e.preventDefault();action(...b.dataset.act.split(' '));
+ }
+});
+$('app').addEventListener('click',e=>{
+ if((battleTouch&&e.detail>0)||e.pointerType==='touch'&&e.target.closest('#s-battle'))return;
+ const b=e.target.closest('button[data-act]');if(!b||b.disabled||drag&&!b.dataset.recipeId)return;
+ if(panel&&!b.closest('#sheet'))return;
+ action(...b.dataset.act.split(' '));
+});
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelInput();if(live()&&!G.pvp)pause()}});
+setInterval(()=>{if(rollover()&&!G){menu();if(panel==='quests')quests()}},15000);
+AV.apply();menu();initMP();requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

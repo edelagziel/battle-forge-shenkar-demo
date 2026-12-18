@@ -1,0 +1,24 @@
+Battle Forge - Personal Multiplayer + Cooldown update
+Version: bf-personal-cooldown-1
+
+1. Stop the currently running host server (Ctrl+C in its terminal). Existing private rooms will end.
+2. Back up your current files, then replace ALL FIVE files together in battleforge_multiplayer:
+   index.html, shared.js, online.js, server.js, presentation.js
+   Keep assets/, audio.js, node_modules/, package.json and browser site data intact.
+3. From battleforge_multiplayer, run npm start. Verify the console prints:
+   HTTP and WebSocket ready · bf-personal-cooldown-1
+4. Reload EVERY device (desktop Ctrl+F5; mobile reload/close and reopen the tab).
+   Use your previous browser profile and origin to preserve progress. Create a new room.
+5. Select Classic (Personal), the default, for owned cards/recipes/materials and existing upgrades.
+   Open (All Unlocked) is optional: all 40 cards/8 materials temporarily available, no skill upgrades.
+   Both 1v1 and 2v2 use these rules. Battle hints always show compatible Standard recipes from
+   that player's available pool. Advanced recipes remain hidden during battle and craftable manually.
+6. Cooldown is enforced by the host engine per player and card ID. It never blocks crafting.
+   The hand displays duplicate cards' countdown overlays. The small status above the hand shows
+   the nearest active cooldown even if no duplicate is in the hand. Other cards remain deployable.
+   Old servers are rejected explicitly rather than silently playing without cooldown state.
+
+Tests included (optional; run inside the extracted update folder):
+  node --test cooldown.test.js personal.test.js
+No changes to balance values, save keys, graphics assets, or Unity files.
+Local browser saves are trusted in Classic. There is no account authentication or production anti-cheat.
